@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "brain-voice contributors"}]
-dependencies = ["websockets>=14,<17"]
+dependencies = []
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: X11 Applications",

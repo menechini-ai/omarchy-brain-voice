@@ -1,3 +1,3 @@
-"""omarchy-brain-voice — drive Omarchy entirely by voice, with OpenAI as the router."""
+"""omarchy-brain-voice — drive Omarchy entirely by voice, with Claude as the engine."""
 
 __version__ = "0.3.0"

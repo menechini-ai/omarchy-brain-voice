@@ -210,8 +210,7 @@ Without the service, run `omarchy-brain-voice run` in a terminal.
 | `omarchy-brain-voice listen ask "question"` | Meet and Interview: ask about the conversation |
 | `omarchy-brain-voice listen end` / `keep` | End the open session with a summary / keep it after the inactivity warning |
 | `omarchy-brain-voice settings [toggle\|get\|set KEY VALUE\|restart]` | The settings card from a terminal |
-| `omarchy-brain-voice say "open a terminal"` | Send a typed request to the one-shot planner |
-| `omarchy-brain-voice --dry-run say "open a terminal"` | Preview changing actions; read-only queries and API use are still allowed |
+| `omarchy-brain-voice listen say "open a terminal"` | Send a typed request to the running daemon |
 | `omarchy-brain-voice status --json` | Inspect daemon state |
 | `omarchy-brain-voice map` | Explore local capabilities without an API request |
 | `omarchy-brain-voice log -f` | Follow private diagnostic logs |

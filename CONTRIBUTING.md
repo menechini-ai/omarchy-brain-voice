@@ -77,9 +77,7 @@ Optional integration checks run outside CI:
 
 | Command | Scope |
 | --- | --- |
-| `python tools/check_live.py --connect` | Paid API protocol probe with synthetic silence; no microphone or desktop access |
 | `python tools/check_tasks.py` | Temporary systemd workers and bubblewrap with a fake provider; no model API calls |
-| `python tools/trace_summary.py /path/to/live-trace.jsonl` | Local trace analysis; output may still contain private identifiers/errors |
 
 Read a check's help and requirements before running it. Keep generated evidence
 under ignored `benchmarks/` or `docs/private/` and inspect it before sharing.
