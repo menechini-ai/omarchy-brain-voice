@@ -36,6 +36,7 @@ ICONS = {
 _STATE_LOCK = threading.Lock()
 _CONVERSATION_LOCK = threading.Lock()
 _CONVERSATION: list[dict] = []
+_STREAMING: dict | None = None  # the assistant turn being written (the answer is still arriving)
 
 
 class Feedback:
@@ -75,16 +76,51 @@ class Feedback:
         text = redact_text("\n".join(" ".join(l.split()) for l in (text or "").splitlines() if l.strip()))[:CONVERSATION_MAX_CHARS]
         if not text:
             return
+        global _STREAMING
         with _CONVERSATION_LOCK:
-            _CONVERSATION.append({"role": role, "text": text, "at": time.time()})
-            del _CONVERSATION[:-CONVERSATION_MAX_TURNS]
-            payload = {"turns": list(_CONVERSATION), "updated": time.time()}
-            try:
-                tmp = CONVERSATION_FILE.with_suffix(".tmp")
-                tmp.write_text(json.dumps(payload))
-                tmp.replace(CONVERSATION_FILE)
-            except OSError:
-                pass
+            if role == "assistant" and _STREAMING is not None:
+                _STREAMING["text"] = text  # the final answer takes the place of the one being streamed
+                _STREAMING = None
+            else:
+                _CONVERSATION.append({"role": role, "text": text, "at": time.time()})
+                del _CONVERSATION[:-CONVERSATION_MAX_TURNS]
+            self._publish_conversation()
+
+    def conversation_stream(self, text: str) -> None:
+        """The answer so far: one assistant turn that grows until `conversation` or `stream_end`."""
+        text = redact_text("\n".join(" ".join(l.split()) for l in (text or "").splitlines() if l.strip()))[:CONVERSATION_MAX_CHARS]
+        if not text:
+            return
+        global _STREAMING
+        with _CONVERSATION_LOCK:
+            if _STREAMING is None:
+                _STREAMING = {"role": "assistant", "text": text, "at": time.time()}
+                _CONVERSATION.append(_STREAMING)
+                del _CONVERSATION[:-CONVERSATION_MAX_TURNS]
+            else:
+                _STREAMING["text"] = text
+            self._publish_conversation()
+
+    def stream_end(self) -> None:
+        """Drop a streamed turn that was never replaced by a final answer (an empty or silent reply)."""
+        global _STREAMING
+        with _CONVERSATION_LOCK:
+            if _STREAMING is None:
+                return
+            if _STREAMING in _CONVERSATION:
+                _CONVERSATION.remove(_STREAMING)
+            _STREAMING = None
+            self._publish_conversation()
+
+    @staticmethod
+    def _publish_conversation() -> None:
+        payload = {"turns": list(_CONVERSATION), "updated": time.time()}
+        try:
+            tmp = CONVERSATION_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload))
+            tmp.replace(CONVERSATION_FILE)
+        except OSError:
+            pass
 
     def level(self, value: float, voice: float = 0.0) -> None:
         """Publish the two loudnesses the orb draws: yours, then hers.
