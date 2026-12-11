@@ -53,6 +53,11 @@ class TaskTests(unittest.TestCase):
         task = self.submit(**kwargs)
         return Worker(self.manager.store, task["id"])
 
+    def test_default_provider_is_codex_and_responses_must_be_asked_for(self):
+        self.assertEqual(Config().tasks_provider, "codex")
+        self.assertEqual(self.submit("default")["spec"]["provider"], "codex")
+        self.assertEqual(self.submit("opt-in", provider="responses")["spec"]["provider"], "responses")
+
     def test_model_timeout_preserves_artifacts_and_logs_phase(self):
         worker = self.worker()
         worker.write('result.txt', 'already computed')
@@ -293,7 +298,7 @@ class SandboxTests(unittest.TestCase):
         self.assertFalse(task["result"]["checks"][0]["passed"])
 
     def test_direct_provider_full_loop_uses_files_run_and_finish(self):
-        worker = self.worker()
+        worker = self.worker(provider="responses")  # the OpenAI worker is opt-in, not the default
         calls = [
             ("write_file", {"path": "report.txt", "content": "verified\n"}),
             ("run", {"argv": ["python3", "-c", "assert open('report.txt').read()=='verified\\n'"]}),

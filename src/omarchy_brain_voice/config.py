@@ -199,7 +199,7 @@ class Config:
 
     # Durable, isolated work. These budgets are independent of voice sessions.
     tasks_enabled: bool = True
-    tasks_provider: str = "responses"
+    tasks_provider: str = "codex"  # responses calls the OpenAI API per token; choose it explicitly
     tasks_model: str = "gpt-6-astra"
     tasks_root: str = ""  # default: STATE_DIR / tasks
     tasks_max_active: int = 1
