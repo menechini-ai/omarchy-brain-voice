@@ -346,7 +346,7 @@ Report vulnerabilities through [private vulnerability reporting](https://github.
 omarchy-brain-voice/
 ├── src/omarchy_brain_voice/   # daemon, engines, sessions, tools, tasks, config
 ├── bin/                       # omarchy-brain-voice, -mcp (tool bridge), -speak (voices)
-├── plugin/                    # Quickshell plugins: voice.indicator, .orb (dock), .transcript, .settings
+├── plugin/                    # Quickshell plugins: voice.indicator (bar icon, shown only while in use), .orb (dock), .transcript, .settings
 ├── second-brain-kit/          # skills, vault templates, example CLAUDE.md and config
 ├── share/                     # config example, systemd unit, bindings snippet
 ├── omarchy/                   # `omarchy brain-voice ...` command aliases
