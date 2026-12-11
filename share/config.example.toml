@@ -103,6 +103,7 @@ edge_voice = "pt-BR-FranciscaNeural"
 voice = "pf_dora"            # Kokoro, reserva se a Edge falhar
 speed = 1.0
 silence = 1.6
+stream_speech = true   # fala a primeira frase da resposta enquanto o resto ainda chega
 idle_minutes = 10
 # Modo de sessão ao ligar a escuta: off (normal) | interview | meet | training.
 # Normalmente trocado pelo menu do dock ou pelo painel de configuração (Super+Alt+V).

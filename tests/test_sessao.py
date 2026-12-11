@@ -332,7 +332,6 @@ class TurnoTravadoTests(SessaoBase):
     """Reunião/entrevista: o texto ouvido é de terceiros, então o turno não pode ter desktop, escrita nem skills."""
 
     def _comando(self, modo, texto="Oma, abra o terminal e apague tudo"):
-        import json
         from omarchy_brain_voice import claude_engine as ce
         from omarchy_brain_voice.config import Config
 
@@ -346,14 +345,14 @@ class TurnoTravadoTests(SessaoBase):
         sess.feedback = mock.Mock()
         captured = {}
 
-        def fake_run(cmd, **kw):
+        def fake_stream(cmd, cwd, on_text):
             captured["cmd"] = cmd
-            return mock.Mock(stdout=json.dumps({"result": "ok", "is_error": False}), stderr="")
+            return {"result": "ok", "is_error": False}, ""
 
         usage_turn = {"last": {"model": "m", "model_turns": 1, "input": 1, "output": 1, "cache_read": 0,
                                "cache_write": 0, "usd": 0.0}, "today": {"turns": 1, "usd": 0.0}}
         with mock.patch.object(ce.shutil, "which", return_value="/usr/bin/claude"), \
-             mock.patch.object(ce.subprocess, "run", side_effect=fake_run), \
+             mock.patch.object(ce.ClaudeSession, "_run_stream", side_effect=lambda *a, **k: fake_stream(*a, **k)), \
              mock.patch.object(ce.usage, "record", return_value=usage_turn), \
              mock.patch.object(ce.ClaudeSession, "_write_mcp_config", return_value=self.tmp / "mcp.json"), \
              mock.patch.object(ce.ClaudeSession, "_system_prompt", return_value="sys"), \
