@@ -15,8 +15,7 @@ latest source revision.
 
 ## Trust boundaries
 
-- With the optional OpenAI engines, voice audio is sent to OpenAI while listening is enabled.
-  With `engine = "claude"`, audio stays on the machine and only the transcribed text goes to
+- With `engine = "claude"` (the only engine), audio stays on the machine and only the transcribed text goes to
   Claude (and the reply text to Microsoft when `tts = "edge"`). Tool results, selected
   page text, screenshots, and task inputs can also leave the machine. Muting stops
   recording; it does not cancel previously submitted background tasks.

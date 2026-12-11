@@ -1,219 +1,383 @@
-# omarchy-brain-voice
+<h1 align="center">omarchy-brain-voice</h1>
 
-Voice control for the Omarchy desktop. Ask OMA to move windows, open applications,
-read a page, or manage a background task. By default in this project, Claude (through your
-Claude Code login) plans and replies while the microphone, speech-to-text and voice run on your
-machine; OpenAI Realtime or Live are optional engines. Local tools carry out desktop
-actions through a policy gate.
+<p align="center">
+  <strong>Voice control for the Omarchy desktop, with a Claude engine, meeting and interview sessions, and a second-brain kit</strong>
+</p>
 
-**Experimental · Omarchy with Lua-based Hyprland · Python 3.11+ · MIT**
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="License"/>
+  <img src="https://img.shields.io/badge/status-experimental-orange" alt="Status"/>
+  <a href="https://github.com/menechini-ai/omarchy-brain-voice/actions/workflows/ci.yml"><img src="https://github.com/menechini-ai/omarchy-brain-voice/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+</p>
 
-## Install (Claude engine + second brain)
+<p align="center">
+  <a href="#overview">Overview</a> •
+  <a href="#features">Features</a> •
+  <a href="#how-it-works">How It Works</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#installation--usage">Installation & Usage</a> •
+  <a href="#configuration">Configuration</a> •
+  <a href="#built-in-tools">Built-in Tools</a> •
+  <a href="#permissions--security">Permissions & Security</a> •
+  <a href="#project-structure">Project Structure</a> •
+  <a href="#running-tests">Running Tests</a> •
+  <a href="#code-quality">Code Quality</a> •
+  <a href="#documentation">Documentation</a>
+</p>
 
-This repository holds the voice code, `install.sh`, bootstrap and docs, plus the
-[`second-brain-kit/`](second-brain-kit/README.md) folder: skills, vault note templates, an example
-`CLAUDE.md` (with `<SEU_NOME>`) and an example `config.toml`. No personal data.
+---
 
-1. Clone the repository:
+## Overview
 
-       git clone https://github.com/menechini-ai/omarchy-brain-voice.git
+omarchy-brain-voice lets you talk to an Omarchy desktop: move windows, open applications, read a page,
+manage a background task, or take notes in a meeting. By default Claude (through your Claude Code login,
+so no API key) plans and replies, while the microphone, voice activity detection, dictation and the
+voice run on your machine. Local tools carry out desktop actions through a policy gate.
 
-2. Download voices and models, and copy the skills and templates (nothing is overwritten):
+On top of the assistant there are session modes: **Meet** and **Interview** stay silent and take notes,
+**Training** interviews you out loud, and every session ends as a structured note in your Obsidian vault
+(summary, decisions, action items, open questions, risks).
 
-       cd omarchy-brain-voice
-       tools/bootstrap-claude-engine.sh --personal second-brain-kit
+**Experimental. Omarchy with Lua-based Hyprland. Python 3.11+. MIT.**
 
-3. Install:
+### What's inside
 
-       ./install.sh
+| Feature | Description |
+|---------|-------------|
+| **Claude engine** | Local microphone, Silero VAD and Superwhisper dictation; only the transcribed text goes to Claude |
+| **Desktop control** | Windows, workspaces, applications, terminals, screen reading and typing, behind a policy gate |
+| **Session modes** | Meet, Interview and Training, with a dock, a transcript card and a settings card |
+| **Structured notes** | Two-step summary with decisions, action items (owner and deadline), open questions and risks |
+| **Second-brain kit** | Skills, note templates and an example `CLAUDE.md` for an Obsidian vault with search (ai-memory) |
+| **Background tasks** | Durable coding and analysis jobs with saved artifacts and verification |
+| **Safety** | Locked tool sets per turn, redaction, confirmation rules and a publication guard |
+| **CI** | Lint, tests on Python 3.11 and 3.14, secret scan and a privacy check on every push |
 
-Then edit `~/.claude/CLAUDE.md` and `~/.config/omarchy-brain-voice/config.toml`. Full guide:
-[docs/claude-engine-setup.md](docs/claude-engine-setup.md).
+## Features
 
-Keep your own filled-in `CLAUDE.md` and config in a separate private repository, never in
-this one.
+### Voice engine
 
-## Before publishing
+- **Local ears and mouth**: microphone, Silero VAD and Superwhisper dictation stay on the machine
+- **Claude through your login**: `provider = "claude-code"` uses your Claude Code plan; the daemon removes `ANTHROPIC_API_KEY` from the environment of `claude`
+- **Two voices**: Edge (online, the reply text goes to Microsoft) or Kokoro (100% local, also the fallback when Edge fails)
+- **Starts muted**: nothing is captured until you toggle listening on; muting stops the recorder
 
-    python3 tools/check_public_files.py --staged     # what you are about to commit
-    python3 tools/check_public_files.py --history    # every past commit
+### Desktop control
 
-It blocks API keys, tokens, `/home/<user>` paths, personal e-mails and any term listed in
-`~/.config/brain-voice/deny-terms.txt` (one per line, kept outside the repo).
+- Controls applications, windows, workspaces and desktop settings
+- Reads browser pages and managed terminals, with OCR when text is unavailable
+- Discovers commands, shortcuts and applications from your installed system
 
-## What it does
+### Sessions: Meet, Interview, Training
 
-- Controls applications, windows, workspaces, and desktop settings.
-- Reads browser pages and managed terminals, with OCR when text is unavailable.
-- Discovers commands, shortcuts, and applications from your installed system.
-- Supports Realtime voice and an optional Live backend with delegated tasks.
-- Runs durable coding and analysis tasks with saved artifacts and verification.
-- Takes notes in meetings and interviews (silent; the AI answers only when you ask), trains
-  you for technical interviews out loud, and writes a structured note with summary, decisions,
-  action items, open questions and risks into your vault. See [Sessions](docs/sessions.md).
+- **Meet and Interview** are silent: the AI never speaks, it only transcribes and takes notes. It answers only when you press **Responder**, using the last 8 heard lines, and only if there is a question
+- **Training** is a technical interview out loud (senior SRE and AI infrastructure level) with a grade on each answer
+- **Panels**: a dock with level bars, a mode menu and a stop button; a transcript card with Responder, Esclarecer, Recap and Pergunta de retorno; a settings card (`Super + Alt + V`)
+- **Safe by construction**: heard text is data from third parties; the turn has no desktop, write, skill or web tools
 
-Example requests:
+See [Sessions](docs/sessions.md).
 
-- “Move this window to workspace three.”
-- “Open a terminal beside the browser.”
-- “Read the current page.”
-- “Look at this connector.”
-- “Tell me when the build finishes.”
+### Notes and second brain
 
-OMA starts muted. With `engine = "claude"`, microphone audio stays on the machine and only the
-transcribed text goes to Claude; with the optional OpenAI engines, microphone audio goes to OpenAI.
-Page text, screenshots, and tool results may also be sent when a task uses them.
-Cloud API usage is billed to your account. Read the [security policy](SECURITY.md) before
-using an agent with your desktop and signed-in applications.
+- **Two-step summary**: every 40 heard lines a partial summary extracts decisions, actions, open questions and risks; the final summary merges them without repeating
+- **Evidence time**: each item ends with the time of the line that supports it
+- **Recovery**: an interrupted session is summarized on the next start; unchecked items from the last notes are listed when a session opens
+- **Vault integration**: notes go to `meetings/` and `interviews/` using the templates in the vault; the kit brings skills for study, ideas, projects and articles
 
-## Install
+### Background tasks
 
-You need an Omarchy desktop, Python 3.11 or later, PipeWire with a working
-microphone/output device, and either a Claude Code login (`engine = "claude"`) or an OpenAI API key
-with access to the configured models (optional OpenAI engines). The installer can install Arch's
-`python-websockets` package, which only the OpenAI engines need. Individual
-tools may also need `tmux`, `wtype`, `ydotool`, `grim`, or `tesseract`; `doctor`
-reports available desktop capabilities.
+- Durable coding, experiment and analysis jobs in a bubblewrap sandbox, with logs and result artifacts
+- Submit, inspect, cancel and resume with `omarchy-brain-voice task`; see [Task workers](docs/task-workers.md)
+
+## How It Works
+
+```
+Super+Shift+V (listen on/off)
+        |
+ microphone -> Silero VAD (local) -> Superwhisper dictation (local) -> text
+        |
+ omarchy-brain-voice daemon (systemd user service)
+        |   claude_engine.py picks the turn mode and the tool set
+        v
+ claude -p  (Claude Code login, Haiku)
+        |   desktop tools (MCP), memory (ai-memory), web search (research turns only)
+        v
+ reply text -> voice (Edge online, Kokoro local fallback)
+```
+
+### Turn modes
+
+Every turn runs in one mode, enforced in code (the test suite builds the `claude` command and checks it):
+
+| Mode | Allows | Denies |
+|------|--------|--------|
+| research | web search and fetch, memory | all desktop tools |
+| control | desktop tools, memory | web search and fetch |
+| lesson without authorization | like control | desktop network tools as well |
+| silent session (Meet, Interview) | session tools, vault read, read-only memory | desktop, file writing, skills, web |
+
+### Tool execution flow
+
+```
+Model asks for a tool -> policy gate (allow / confirm / deny)
+  -> held for "confirm" or "cancel" by voice when the action is sensitive
+  -> tool runs on the desktop -> result returned to the model -> spoken reply
+```
+
+### Session lifecycle
+
+1. Choose a mode in the dock menu or the settings card, then toggle listening
+2. Heard lines are transcribed into the note; the model is not called
+3. **Responder** (or `Super + Alt + R`) answers the last question from the last 8 lines
+4. Partial summaries run every 40 lines with the Haiku model
+5. **Encerrar** (two clicks) or `listen end` writes the final note and returns to Normal mode
+
+## Architecture
+
+### Core components
+
+1. **Claude engine** (`src/omarchy_brain_voice/claude_engine.py`): conversation loop, turn modes, tool allow-lists, partial and orphan summaries, inactivity handling
+2. **Sessions** (`sessao.py`): session state, note rendering from the vault templates, partial summaries, recovery, a lock around every state write
+3. **Lessons** (`aula.py`): teacher mode that records only your questions in a lesson note
+4. **Daemon and control** (`session.py`, `cli.py`): control socket (owner-only), `listen` and `settings` commands
+5. **Desktop tools** (`tools.py`, `security.py`, `keys.py`, `page_text.py`): the tools above and the data-only parser for Hyprland dispatchers
+6. **Tasks** (`tasks.py`, `task_worker.py`): durable workers with a bubblewrap sandbox
+7. **Panels** (`plugin/`): Quickshell plugins for the bar widget, dock, transcript card and settings card
+8. **Voice** (`bin/omarchy-brain-voice-speak`, `playback.py`): Edge and Kokoro synthesis, playback and barge-in
+9. **Second-brain kit** (`second-brain-kit/`): skills, vault templates, example `CLAUDE.md` and configuration
+
+### Design decisions
+
+- **Mode locks live in code**, not only in the prompt, and are proven by tests
+- **The note is written by the daemon**, never by the model; the model delivers the summary and the lists
+- **Mutations of session state are serialized** with one lock, because turns, buttons and background summaries run on different threads
+- **Cost**: Haiku through your plan; heard lines in Meet and Interview, and a Responder press with no question, cost no model call
+
+## Installation & Usage
+
+### Prerequisites
+
+- An Omarchy desktop with Hyprland and Python 3.11 or later
+- PipeWire with a working microphone and output device
+- A Claude Code login (`engine = "claude"`); no API key is needed
+- Superwhisper in Offline mode, FFmpeg and `git`
+- Optional: `tmux`, `wtype`, `ydotool`, `grim`, `tesseract` (`doctor` reports which capabilities are available)
+
+### Installation
 
 ```sh
 git clone https://github.com/menechini-ai/omarchy-brain-voice.git
 cd omarchy-brain-voice
+
+# Voices, models, skills and note templates (nothing is overwritten)
+tools/bootstrap-claude-engine.sh --personal second-brain-kit
+
 ./install.sh
 ```
 
-Run the installer as your desktop user. It copies the application and asks before
-adding the bar widget, the panels (voice dock, transcript card, settings card), the systemd
-user service, keybindings, or optional `omarchy brain-voice` command aliases. It preserves existing configuration and backs up
-keybindings before editing them.
-
-Add your API key to `~/.config/omarchy-brain-voice/env` using your editor:
-
-```sh
-OPENAI_API_KEY=your-api-key
-```
-
-Keep that file private (`chmod 600 ~/.config/omarchy-brain-voice/env`). A key exported
-only in a terminal is not automatically available to the systemd service.
+Run the installer as your desktop user. It copies the application and asks before adding the bar
+widget, the panels (voice dock, transcript card, settings card), the systemd user service, the
+keybindings and the optional `omarchy brain-voice` command aliases. It preserves existing configuration
+and backs up keybindings before editing them. Afterwards edit `~/.claude/CLAUDE.md` and
+`~/.config/omarchy-brain-voice/config.toml`; the full guide is
+[docs/claude-engine-setup.md](docs/claude-engine-setup.md) (Portuguese). Keep your filled-in `CLAUDE.md`
+and config in a private repository, never in this one.
 
 ```sh
 omarchy-brain-voice doctor
-systemctl --user start omarchy-brain-voice  # if you installed the user service
+systemctl --user start omarchy-brain-voice   # if you installed the user service
+omarchy-restart-shell                        # loads the panels (the bar flickers)
 ```
 
-Without the service, run `omarchy-brain-voice run` in a terminal. Press
-**Super + Shift + V** if you installed the binding, or click the bar widget, to
-toggle listening. **Super + Alt + V** opens the settings card and **Super + Alt + R** asks the
-AI to answer the last heard question (Meet and Interview modes). The indicator shows listening, working, and confirmation states.
-Clicking it while a confirmation is pending confirms the held action.
+Without the service, run `omarchy-brain-voice run` in a terminal.
 
-## Everyday commands
+### Keybindings
+
+| Keys | Action |
+|------|--------|
+| `Super + Shift + V` | Toggle listening |
+| `Super + Alt + V` | Open the settings card |
+| `Super + Alt + R` | Answer the last heard question (Meet and Interview) |
+
+### Everyday commands
 
 | Command | Purpose |
-| --- | --- |
+|---------|---------|
 | `omarchy-brain-voice listen toggle` | Start or stop listening in the running daemon |
-| `omarchy-brain-voice listen confirm` | Confirm a held action locally |
-| `omarchy-brain-voice listen cancel` | Cancel a held confirmation; Live also cancels unstarted tool calls |
+| `omarchy-brain-voice listen confirm` / `cancel` | Confirm or cancel a held action |
 | `omarchy-brain-voice listen answer [clarify\|recap\|followup]` | Meet and Interview: answer from the last heard lines |
 | `omarchy-brain-voice listen ask "question"` | Meet and Interview: ask about the conversation |
-| `omarchy-brain-voice listen end` / `keep` | End the open session with a summary / keep it open after the inactivity warning |
+| `omarchy-brain-voice listen end` / `keep` | End the open session with a summary / keep it after the inactivity warning |
 | `omarchy-brain-voice settings [toggle\|get\|set KEY VALUE\|restart]` | The settings card from a terminal |
-| `omarchy-brain-voice say "open a terminal"` | Send a typed request to the one-shot planner |
-| `omarchy-brain-voice --dry-run say "open a terminal"` | Preview changing actions; still permits read-only queries and API use |
+| `omarchy-brain-voice listen say "open a terminal"` | Send a typed request to the running daemon |
 | `omarchy-brain-voice status --json` | Inspect daemon state |
 | `omarchy-brain-voice map` | Explore local capabilities without an API request |
 | `omarchy-brain-voice log -f` | Follow private diagnostic logs |
+| `omarchy-brain-voice task ...` | Manage background workers |
 
-Muting stops the recorder. It does not undo an action already started or cancel
-independent background workers. Manage those with `omarchy-brain-voice task`.
+Muting stops the recorder. It does not undo an action already started or cancel independent
+background workers.
+
+### Uninstall
+
+From your clone, run `./uninstall.sh`. It removes the application, the bar widget, the panels and the
+integration, keeping configuration, logs and task artifacts. `./uninstall.sh --purge` also deletes
+`~/.config/omarchy-brain-voice` and `~/.local/state/omarchy-brain-voice`. Cancel active background
+workers first.
 
 ## Configuration
 
-Edit `~/.config/omarchy-brain-voice/config.toml`. The commented
-[configuration example](share/config.example.toml) lists defaults and optional
-settings. Restart the idle daemon after changes.
+Edit `~/.config/omarchy-brain-voice/config.toml`, or use the settings card (`Super + Alt + V`). The
+commented [configuration example](share/config.example.toml) lists every default. Restart the daemon
+after editing the file by hand.
 
-The Python application honors `XDG_CONFIG_HOME`, `XDG_STATE_HOME`,
-`XDG_CACHE_HOME`, and `XDG_RUNTIME_DIR`. The installer, uninstaller, and supplied
-service use the standard home-directory paths shown here. Custom XDG layouts or
-an alternate install `PREFIX` need corresponding service/configuration changes.
-
-Realtime is the default voice engine. To select Live:
-
-```toml
-[openai]
-engine = "live"
-```
-
-See [Live setup](docs/live.md) for model access, session limits, audio behavior,
-and switching engines. Shell execution is disabled by default. Confirmation
-rules reduce mistakes but do not make desktop automation a sandbox.
-
-For speakers, leave `barge_in = false` under `[ears]` to reduce echo-triggered
-commands. Use headphones or configure PipeWire echo cancellation before enabling
-interruptions; an [example configuration](share/echo-cancel.conf) is included.
-
-## Claude engine (local voice, no OpenAI)
-
-This is the engine this project is built around. `engine = "claude"` replaces the OpenAI audio API with local ears and mouth:
-microphone, Silero VAD, Superwhisper dictation, Claude, then a voice. Audio never
-leaves the machine; only the transcribed text goes to Claude. The voice is Edge by default
-(`tts = "edge"`, the reply text goes to Microsoft); `tts = "kokoro"` is 100% local and is also the
-fallback when Edge fails.
+### Claude engine
 
 ```toml
 [openai]
 engine = "claude"
 
 [claude]
-provider = "claude-code"   # uses your Claude Code login (no API key); or "api" + ANTHROPIC_API_KEY
+provider = "claude-code"            # your Claude Code login; "api" would bill per token
 model = "claude-haiku-5-5"
-voice = "pm_alex"          # Kokoro pt-BR: pf_dora | pm_alex | pm_santa
+tts = "edge"                        # edge = online | kokoro = 100% local
+edge_voice = "pt-BR-FranciscaNeural"
+voice = "pf_dora"                   # Kokoro, used as the fallback
+session_mode = "off"                # off | interview | meet | training
+idle_minutes = 10                   # inactivity before a session closes with a summary
 ```
 
-Setup needs `~/.local/share/omarchy-brain-voice/tts-venv` (kokoro-onnx, piper-tts, onnxruntime),
-the Kokoro model in `kokoro/` and `vad/silero_vad.onnx`. With `provider = "claude-code"` the
-daemon removes `ANTHROPIC_API_KEY` from the environment of `claude`, so usage stays on the plan.
+Setup needs `~/.local/share/omarchy-brain-voice/tts-venv` (kokoro-onnx, onnxruntime), `edge-venv`
+(edge-tts), the Kokoro model in `kokoro/` and `vad/silero_vad.onnx`. The bootstrap script and section 4 of the
+[setup guide](docs/claude-engine-setup.md) describe how to create them; `install.sh` does not.
 
-## Documentation and support
+### Paths
 
-| Guide | Contents |
-| --- | --- |
-| [Sessions](docs/sessions.md) | Interview, Meet and Training modes, the dock and panels, notes, safety |
-| [Claude engine setup](docs/claude-engine-setup.md) | Architecture and installing on another laptop (Portuguese) |
-| [Live backend](docs/live.md) | Setup, usage controls, browser delegation, recovery |
-| [Task workers](docs/task-workers.md) | Submit, inspect, cancel, and resume durable work |
-| [Diagnostics](docs/diagnostics.md) | Troubleshooting, latency, and private logs |
-| [System discovery](docs/omarchy-architecture.md) | How OMA reads the installed desktop's capabilities |
-| [Security](SECURITY.md) | Data sharing, execution boundaries, private disclosure |
-| [Contributing](CONTRIBUTING.md) | Development setup, tests, and pull requests |
+The Python application honors `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and
+`XDG_RUNTIME_DIR`. The installer, uninstaller and supplied service use the standard home-directory
+paths. For speakers leave `barge_in = false` under `[ears]` to avoid echo-triggered commands; use
+headphones or PipeWire echo cancellation first (an [example](share/echo-cancel.conf) is included).
 
-For bugs, [open an issue](https://github.com/menechini-ai/omarchy-brain-voice/issues/new/choose)
-with your versions, reproduction steps, and expected behavior. Review any excerpt
-before attaching it. Report security vulnerabilities through the private process
-in [SECURITY.md](SECURITY.md).
+## Built-in Tools
 
-## Uninstall
+The Claude engine exposes these desktop tools to the model (30 in total, minus the ones a turn mode denies).
 
-From your clone, run `./uninstall.sh`. It removes the installed application and
-integration, preserving configuration, logs, and task artifacts. Cancel active
-background workers first. `./uninstall.sh --purge` also deletes
-`~/.config/omarchy-brain-voice` and `~/.local/state/omarchy-brain-voice`. Custom XDG paths and
-task roots outside those directories remain. The default cache is removed in
-both modes.
+### Windows and applications
 
-## Development
+| Tool | Description |
+|------|-------------|
+| `hypr_query` | Read desktop state as JSON |
+| `hypr_dispatch` | Run one Hyprland dispatcher given as literal arguments (never executable Lua) |
+| `launch_app` | Start an application by desktop entry id |
+| `compose_windows` | Open several windows and lay them out together |
+| `reveal_window` | Focus a known window and read it in one ordered operation |
+| `omarchy_cli` / `omarchy_help` | Run or explore Omarchy commands, shortcuts and applications |
+
+### Reading and input
+
+| Tool | Description |
+|------|-------------|
+| `read_screen` | OCR the text on screen |
+| `read_page_text` / `open_page` | Read a visible browser window, or open a URL and read it |
+| `read_terminal` / `list_terminals` / `run_in_terminal` | Read, list and use tmux panes |
+| `watch_terminal` / `wait_for` | Wait until a command finishes or a condition holds |
+| `click_text` / `scroll` / `type_text` / `send_shortcut` | Drive an application by sight and keyboard |
+| `clipboard` | Read or write the clipboard |
+| `system_query` | Disk, memory, battery, network, audio, time and more |
+
+### Background tasks and memory
+
+| Tool | Description |
+|------|-------------|
+| `task_submit` / `task_list` / `task_status` / `task_read` | Delegate and inspect durable work |
+| `task_cancel` / `task_resume` | Only on an explicit user request |
+| `remember` | The notebook that outlives a session |
+
+### Session tools (Meet, Interview, Training)
+
+| Tool | Description |
+|------|-------------|
+| `sessao_iniciar` | Open a session note in the right vault folder |
+| `sessao_nota` | Add a note, action or decision |
+| `sessao_encerrar` | Deliver the summary and the lists; the daemon writes the note |
+
+`web_search` and `close_search` open a browser window and stay denied in every mode: research uses the
+agent's own search.
+
+## Permissions & Security
+
+Read the full [security policy](SECURITY.md) before using an agent with your desktop and signed-in
+applications. In short:
+
+- **Policy gate**: regex deny and confirmation rules, with local confirmation by voice or `listen confirm`. It reduces mistakes; it is not a sandbox
+- **Fixed blocks**: `rm`, `unlink`, `find -delete`, `.env` files, keys, `.ssh`, `.aws` and credentials are denied without asking
+- **Locked turns**: research, control and silent-session turns each get their own tool set, checked in code
+- **Untrusted input**: page text, screenshots, tool results and heard speech can contain prompt injection and are treated as data
+- **Data leaving the machine**: with the Claude engine only the transcribed text goes to Claude, plus the reply text to Microsoft when `tts = "edge"`. Microphone audio never leaves the machine
+- **Tasks**: bubblewrap namespaces and a restricted filesystem, network off unless requested
+- **Publication guard**: `tools/check_public_files.py` blocks keys, tokens, personal paths and e-mails; gitleaks runs in CI
+
+Report vulnerabilities through [private vulnerability reporting](https://github.com/menechini-ai/omarchy-brain-voice/security/advisories/new).
+
+## Project Structure
+
+```
+omarchy-brain-voice/
+├── src/omarchy_brain_voice/   # daemon, engines, sessions, tools, tasks, config
+├── bin/                       # omarchy-brain-voice, -mcp (tool bridge), -speak (voices)
+├── plugin/                    # Quickshell plugins: voice.indicator, .orb (dock), .transcript, .settings
+├── second-brain-kit/          # skills, vault templates, example CLAUDE.md and config
+├── share/                     # config example, systemd unit, bindings snippet
+├── omarchy/                   # `omarchy brain-voice ...` command aliases
+├── docs/                      # sessions, setup (pt-BR), diagnostics, tasks, architecture
+├── tools/                     # check_quality.py, check_public_files.py, bootstrap script
+├── tests/                     # offline regression suite
+├── evals/                     # optional model evaluations
+├── install.sh / uninstall.sh
+└── .github/workflows/ci.yml
+```
+
+## Running Tests
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
+python3 -m venv .venv && . .venv/bin/activate
 python -m pip install -e '.[dev]'
-python -m unittest discover -s tests
+
+python -m unittest discover -s tests          # all tests
+python -m unittest tests.test_sessao          # one module
 ```
 
-The Python package provides `omarchy-brain-voice`; the installer
-handles desktop integration.
-Unit tests use synthetic inputs and mocked providers, plus local test sockets.
-Paid API and real-desktop checks are separate, opt-in commands described in
-[CONTRIBUTING.md](CONTRIBUTING.md).
+The tests use synthetic inputs, mocked providers and local test sockets; they need no API key and no
+running desktop. Sandbox tests are skipped where `bwrap` cannot create namespaces. Paid API and
+real-desktop checks are separate, opt-in commands described in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Code Quality
+
+```sh
+python tools/check_quality.py --all          # ruff, bandit, vulture, pyright (pinned versions)
+python tools/check_public_files.py --staged  # what you are about to commit
+python tools/check_public_files.py --history # every past commit
+gitleaks git --redact --no-banner .          # secret scan, also run in CI
+```
+
+CI runs lint, tests on Python 3.11 and 3.14, gitleaks and the privacy check on every push and pull
+request. The project follows gitflow: branch from `develop` into `feature/<topic>` and open a pull
+request; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Documentation
+
+| Guide | Contents |
+|-------|----------|
+| [Sessions](docs/sessions.md) | Interview, Meet and Training, the dock and panels, notes, safety |
+| [Claude engine setup](docs/claude-engine-setup.md) | Architecture and installing on another laptop (Portuguese) |
+| [Task workers](docs/task-workers.md) | Submit, inspect, cancel and resume durable work |
+| [Diagnostics](docs/diagnostics.md) | Troubleshooting, latency and private logs |
+| [System discovery](docs/omarchy-architecture.md) | How the assistant reads the installed desktop's capabilities |
+| [Security](SECURITY.md) | Data sharing, execution boundaries, private disclosure |
+| [Contributing](CONTRIBUTING.md) | Development setup, gitflow, tests and pull requests |
+
+For bugs, [open an issue](https://github.com/menechini-ai/omarchy-brain-voice/issues/new/choose) with
+your versions, reproduction steps and expected behavior; review any excerpt before attaching it.
 
 Licensed under the [MIT License](LICENSE).

@@ -95,8 +95,7 @@ with a useful error rather than silently queuing them. Default concurrency is on
 to avoid unintentional competing GPU workloads; it is configurable.
 
 The worker continues its own program/tool loop after each command finishes. OMA's
-Live watcher announces terminal outcomes, or sends a desktop notification when
-muted. Realtime currently uses desktop notifications for these workers. Notices
+watcher sends a desktop notification for terminal outcomes. Notices
 are durable and acknowledged after submission to the output channel; acceptance
 by Live is not proof the user heard the audio, and a crash during delivery can
 cause a duplicate notice. Task status remains available regardless.
@@ -151,8 +150,8 @@ or missing calls, stops after two consecutive invalid responses, and records
 incomplete details. A valid batch resets that counter; every response still counts
 toward the attempt's model-call limit. Completed calls have persisted IDs and
 argument fingerprints. Uncertain operations are not automatically replayed. For an
-incomplete Live handoff, the voice layer invalidates the exchange while retaining
-the connection and durable tasks; other protocol errors may pause it.
+incomplete handoff, the voice layer invalidates the exchange while retaining
+durable tasks; other protocol errors may pause it.
 
 **Configuration and costs**
 
@@ -164,7 +163,7 @@ wall-time/log limits but its native loop does not expose this adapter's model-ca
 limit. Each explicit resume creates a new bounded attempt.
 
 These limits are not a dollar cap or a disk quota for generated artifacts. The
-Responses worker has separate API usage from Live; Codex uses its configured
+Responses worker has separate API usage from the voice engine; Codex uses its configured
 authentication/account. No task/model request starts at daemon boot. Usage totals
 for completed Responses requests are saved; a terminated or failed HTTP request
 can have unreported billed usage. The artifact/log directory persists until the
@@ -210,6 +209,5 @@ A running worker does not necessarily mean training is underway. Model request
 start/completion/error timings are in the task directory's `worker-trace.jsonl`.
 A timeout preserves completed jobs and files; inspect those before resuming.
 
-Voice connection diagnostics are configured in `[network]` and recorded in
-`session.log`, `network-trace.jsonl`, and, for Live, `live-trace.jsonl`. See the
+Voice diagnostics are recorded in `session.log`. See the
 [diagnostics guide](diagnostics.md) for interpretation.
