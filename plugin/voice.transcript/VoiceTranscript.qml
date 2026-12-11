@@ -1,0 +1,410 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.Commons
+
+// Conversation card.
+//
+// Interview / Meet ("compact" layout): a pill on top (Esconder, Encerrar), the
+// conversation with the heard question in italics and the answer below it,
+// quick-action chips (Responder, Esclarecer, Recap, Pergunta de retorno) and a
+// typed question field. The AI answers only when asked; nothing is spoken.
+// Normal / Training: the plain bubble list with a status strip.
+//
+// Runtime files written by the daemon:
+//   state.json         status
+//   conversation.json  last turns, already secret-masked
+//   sessao.json        {modo, tema, aviso_ate}; the orb also reads it to hide itself
+Item {
+  id: root
+
+  property string status: "stopped"
+  property real updatedAt: 0
+  property var turns: []
+  property real avisoAte: 0
+  property real tick: Date.now() / 1000
+  readonly property bool avisando: avisoAte > tick
+  property string sessaoModo: ""
+  property string modelLabel: ""
+  property bool hidden: false
+  property real nowSeconds: Date.now() / 1000
+
+  readonly property bool compact: sessaoModo === "reuniao" || sessaoModo === "entrevista"
+  readonly property string dir: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-brain-voice/"
+  readonly property bool fresh: updatedAt > 0 && (nowSeconds - updatedAt) < 900
+  readonly property bool active: status === "listening" || status === "thinking"
+                              || status === "acting" || status === "confirm"
+                              || status === "error"
+  readonly property bool awake: active && fresh && (turns.length > 0 || compact)
+  readonly property string statusText: status === "listening" ? "Ouvindo..."
+                                    : status === "thinking" ? "Pensando..."
+                                    : status === "acting" ? "Executando..."
+                                    : status === "confirm" ? "Aguardando: confirma ou cancela"
+                                    : status === "error" ? "Erro" : ""
+  readonly property string modeText: sessaoModo === "reuniao" ? "Reunião: só anotando"
+                                  : sessaoModo === "entrevista" ? "Entrevista: só anotando"
+                                  : sessaoModo === "treino" ? "Treino: " + statusText
+                                  : statusText
+
+  function run(args) { runner.exec(args) }
+  function ask(text) {
+    const t = (text || "").trim()
+    if (t !== "") run(["omarchy-brain-voice", "listen", "ask", t])
+  }
+
+  FileView {
+    path: root.dir + "state.json"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        const p = JSON.parse(text())
+        root.status = p.status || "idle"
+        root.updatedAt = Number(p.updated) || 0
+      } catch (e) { root.status = "idle" }
+    }
+    onLoadFailed: root.status = "stopped"
+  }
+
+  FileView {
+    path: root.dir + "conversation.json"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      try { root.turns = (JSON.parse(text()).turns || []).slice(-40) }
+      catch (e) { root.turns = [] }
+    }
+    onLoadFailed: root.turns = []
+  }
+
+  FileView {
+    path: root.dir + "sessao.json"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        const p = JSON.parse(text())
+        root.sessaoModo = p.modo || ""
+        root.avisoAte = Number(p.aviso_ate) || 0
+      } catch (e) { root.sessaoModo = ""; root.avisoAte = 0 }
+    }
+    onLoadFailed: { root.sessaoModo = ""; root.avisoAte = 0 }
+  }
+
+  // Which model answers (read-only here; changed in the settings card).
+  Process {
+    id: modelReader
+    command: ["omarchy-brain-voice", "settings", "get"]
+    running: true
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          const items = JSON.parse(text).items
+          for (const i of items) if (i.key === "model") root.modelLabel = String(i.value).replace("claude-", "").replace("-5-5", " 5.5")
+        } catch (e) {}
+      }
+    }
+  }
+
+  Process { id: runner }
+
+  Timer { running: true; interval: 30000; repeat: true; onTriggered: root.nowSeconds = Date.now() / 1000 }
+  // One-second tick only while the "ending soon" warning is up.
+  Timer { running: root.avisoAte > 0; interval: 1000; repeat: true; onTriggered: root.tick = Date.now() / 1000 }
+
+  PanelWindow {
+    id: win
+    readonly property int pillH: root.compact ? 40 : 0
+    readonly property int cardH: root.compact ? 450 : 420
+    visible: root.awake
+    anchors { bottom: true; right: true }
+    margins { bottom: 36; right: 36 }
+    implicitWidth: root.compact ? 520 : 440
+    implicitHeight: pillH + (root.hidden && root.compact ? 0 : cardH + (root.compact ? 8 : 0))
+    color: "transparent"
+    WlrLayershell.namespace: "omarchy-brain-voice-transcript"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: root.compact ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+    // The pointer is taken only where the pill and the card are drawn.
+    mask: Region {
+      regions: [ Region { item: pill }, Region { item: card } ]
+    }
+
+    // ---- pill: Esconder | Continuar (inactivity warning); Encerrar lives in the dock ----
+    Rectangle {
+      id: pill
+      visible: root.compact
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: 0
+      height: root.compact ? 34 : 0
+      width: pillRow.implicitWidth + 24
+      radius: 17
+      color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.85)
+      border.width: 1
+      border.color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.35)
+
+      Row {
+        id: pillRow
+        anchors.centerIn: parent
+        spacing: 8
+
+        Rectangle {  // Esconder / Mostrar
+          width: hideText.implicitWidth + 22; height: 24; radius: 12
+          anchors.verticalCenter: parent.verticalCenter
+          color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.08)
+          Text { id: hideText; anchors.centerIn: parent; text: root.hidden ? "Mostrar" : "Esconder"; color: Color.foreground; font.pixelSize: 11 }
+          MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.hidden = !root.hidden }
+        }
+        Rectangle {  // Continuar (only while the inactivity warning is up)
+          visible: root.avisando
+          width: visible ? keepText.implicitWidth + 22 : 0; height: 24; radius: 12
+          anchors.verticalCenter: parent.verticalCenter
+          color: Qt.rgba(Color.urgent.r, Color.urgent.g, Color.urgent.b, 0.3)
+          border.width: 1; border.color: Color.urgent
+          Text {
+            id: keepText; anchors.centerIn: parent; color: Color.foreground; font.pixelSize: 11
+            text: "Continuar " + Math.max(0, Math.ceil(root.avisoAte - root.tick)) + "s"
+          }
+          MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.run(["omarchy-brain-voice", "listen", "keep"]) }
+        }
+      }
+    }
+
+    // ---- card ----
+    Rectangle {
+      id: card
+      visible: !(root.hidden && root.compact)
+      anchors.bottom: parent.bottom
+      width: parent.width
+      height: (root.hidden && root.compact) ? 0 : win.cardH
+      radius: 18
+      color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.95)
+      border.width: 1
+      border.color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.35)
+      clip: true
+      MouseArea { anchors.fill: parent }  // never let a click fall through the card
+
+      // status strip
+      Item {
+        id: strip
+        x: 16; y: 12
+        width: card.width - 32
+        height: 22
+        Row {
+          id: dots
+          spacing: 4
+          anchors.verticalCenter: parent.verticalCenter
+          Repeater {
+            model: 4
+            Rectangle {
+              width: 3; height: 8; radius: 2
+              color: root.status === "error" || root.status === "confirm" ? Color.urgent : Color.accent
+              opacity: root.status === "listening" ? 1 : 0.4
+              SequentialAnimation on height {
+                running: root.status === "listening" && root.awake
+                loops: Animation.Infinite
+                PauseAnimation { duration: index * 110 }
+                NumberAnimation { to: 14; duration: 260; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 6; duration: 260; easing.type: Easing.InOutSine }
+              }
+            }
+          }
+        }
+        Text {
+          anchors.left: dots.right
+          anchors.leftMargin: 10
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.modeText
+          color: Color.muted
+          font.pixelSize: 11
+        }
+      }
+
+      // conversation
+      ListView {
+        id: list
+        x: 16
+        y: strip.y + strip.height + 8
+        width: card.width - 32
+        height: footer.y - y - 8
+        spacing: root.compact ? 12 : 8
+        interactive: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        clip: true
+        model: root.turns
+
+        // Follow new text while at the bottom; stop following once you scroll back.
+        property bool follow: true
+        onMovementStarted: follow = false
+        onMovementEnded: follow = atYEnd
+        onAtYEndChanged: if (atYEnd) follow = true
+        onCountChanged: if (follow) positionViewAtEnd()
+        onContentHeightChanged: if (follow) positionViewAtEnd()
+
+        Rectangle {  // thin scroll indicator, outside the scrolling content
+          parent: card
+          visible: list.contentHeight > list.height
+          x: list.x + list.width + 8
+          width: 3
+          radius: 1.5
+          height: Math.max(24, list.height * list.visibleArea.heightRatio)
+          y: list.y + list.visibleArea.yPosition * list.height
+          color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.35)
+        }
+
+        delegate: Item {
+          id: row
+          required property var modelData
+          required property int index
+          readonly property bool mine: modelData.role === "user"
+          readonly property bool newest: index === root.turns.length - 1
+          property int shown: (!mine && newest) ? 0 : modelData.text.length
+          width: list.width
+          height: root.compact ? plain.implicitHeight : bubble.height
+
+          // Typewriter for the newest answer, paced like speech.
+          Timer {
+            running: !row.mine && row.newest && row.shown < row.modelData.text.length
+            interval: 28
+            repeat: true
+            onTriggered: row.shown = Math.min(row.modelData.text.length, row.shown + 2)
+          }
+
+          // compact: the heard question in italics, the answer in normal text, no bubbles
+          Text {
+            id: plain
+            visible: root.compact
+            width: parent.width
+            text: row.modelData.text.substring(0, row.shown)
+            wrapMode: Text.WordWrap
+            font.pixelSize: row.mine ? 12 : 14
+            font.italic: row.mine
+            color: row.mine ? Color.muted : Color.foreground
+          }
+
+          // plain layout: bubbles
+          Rectangle {
+            id: bubble
+            visible: !root.compact
+            anchors.right: row.mine ? parent.right : undefined
+            anchors.left: row.mine ? undefined : parent.left
+            width: Math.min(parent.width * 0.88, label.implicitWidth + 28)
+            height: label.implicitHeight + 20
+            radius: 14
+            topRightRadius: row.mine ? 4 : 14
+            topLeftRadius: row.mine ? 14 : 4
+            color: row.mine ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.16)
+                            : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.07)
+            border.width: 1
+            border.color: row.mine ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.3)
+                                   : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.1)
+            Text {
+              id: label
+              anchors.centerIn: parent
+              width: Math.min(implicitWidth, bubble.parent.width * 0.88 - 28)
+              text: row.modelData.text.substring(0, row.shown)
+              wrapMode: Text.WordWrap
+              color: Color.foreground
+              font.pixelSize: 13
+            }
+          }
+        }
+      }
+
+      // chips + typed question + model (compact only)
+      Item {
+        id: footer
+        visible: root.compact
+        x: 16
+        width: card.width - 32
+        height: root.compact ? 112 : 0
+        y: card.height - height - 12
+
+        Row {
+          id: chips
+          spacing: 6
+          Repeater {
+            model: [
+              { label: "Responder", act: "answer" },
+              { label: "Esclarecer", act: "clarify" },
+              { label: "Recap", act: "recap" },
+              { label: "Pergunta de retorno", act: "followup" }
+            ]
+            delegate: Rectangle {
+              required property var modelData
+              width: chipText.implicitWidth + 22; height: 26; radius: 13
+              color: chipArea.pressed ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.3)
+                                      : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.07)
+              border.width: 1
+              border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.15)
+              Text { id: chipText; anchors.centerIn: parent; text: parent.modelData.label; color: Color.foreground; font.pixelSize: 11 }
+              MouseArea {
+                id: chipArea
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.run(["omarchy-brain-voice", "listen", "answer", parent.modelData.act])
+              }
+            }
+          }
+        }
+
+        Rectangle {  // typed question
+          id: field
+          y: 36
+          width: parent.width
+          height: 40
+          radius: 10
+          color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.06)
+          border.width: 1
+          border.color: input.activeFocus ? Color.accent : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
+          TextInput {
+            id: input
+            anchors.fill: parent
+            anchors.leftMargin: 12; anchors.rightMargin: 12
+            verticalAlignment: TextInput.AlignVCenter
+            color: Color.foreground
+            font.pixelSize: 12
+            clip: true
+            selectByMouse: true
+            onAccepted: { root.ask(text); text = "" }
+          }
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            x: 12
+            visible: input.text === "" && !input.activeFocus
+            text: "Pergunte algo sobre a conversa..."
+            color: Color.muted
+            font.pixelSize: 12
+          }
+          MouseArea { anchors.fill: parent; z: -1; onClicked: input.forceActiveFocus() }
+        }
+
+        Row {  // model label + send
+          y: 84
+          width: parent.width
+          Rectangle {
+            width: modelText.implicitWidth + 22; height: 24; radius: 12
+            color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.07)
+            Text { id: modelText; anchors.centerIn: parent; text: root.modelLabel || "Claude"; color: Color.muted; font.pixelSize: 11 }
+          }
+        }
+        Rectangle {
+          y: 80
+          anchors.right: parent.right
+          width: 32; height: 32; radius: 16
+          color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.3)
+          border.width: 1; border.color: Color.accent
+          Text { anchors.centerIn: parent; text: "→"; color: Color.foreground; font.pixelSize: 15 }
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { root.ask(input.text); input.text = "" }
+          }
+        }
+      }
+    }
+  }
+}

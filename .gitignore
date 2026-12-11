@@ -1,0 +1,44 @@
+# Secrets. .env holds OPENAI_API_KEY — never commit it.
+.env
+.env.*
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Backups the installer/uninstaller leave behind
+*.bak-voice
+*.bak-voice-uninstall
+
+# Private desktop benchmark transcripts and spend ledger
+benchmarks/
+
+# Local conversations, security scans, and generated runtime evidence
+docs/private/
+*.jsonl
+*.sqlite3
+*.sqlite3-*
+*.log
+*.pem
+*.p12
+*.pfx
+.envrc
+
+# Retired documents containing desktop/session evidence
+HANDOFF.md
+docs/*-review*.md
+docs/bridge-mockup.html
+docs/omarchy-brain-voice.html
+*.sqlite
+*.db
+
+# Python build output
+build/
+dist/
+*.egg-info/
+
+# Graphify: local code graph, regenerated on demand (see GRAPH_REPORT.md)
+graphify-out/

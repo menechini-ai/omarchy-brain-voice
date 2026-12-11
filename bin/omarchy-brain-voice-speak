@@ -1,0 +1,700 @@
+#!/usr/bin/env python3
+"""omarchy-brain-voice-speak — voz local (Kokoro) para as respostas do agente.
+
+O modelo fica carregado em um daemon (`omarchy-brain-voice-speak serve`, controlado pelo
+systemd). Falar vira: limpar o texto, mandar por socket, tocar enquanto publica
+o nível para a esfera. Sem daemon, a primeira frase demora o carregamento do
+modelo (~8 s); com daemon, o áudio começa em menos de 1 s.
+
+  echo "bom dia" | omarchy-brain-voice-speak
+  omarchy-brain-voice-speak "bom dia"
+  omarchy-brain-voice-speak serve            # daemon (o motor sobe sozinho)
+  omarchy-brain-voice-speak --inline "..."   # carrega o modelo na hora (sem daemon)
+  omarchy-brain-voice-speak cancel           # interrompe a fala atual
+  omarchy-brain-voice-speak stop             # derruba o daemon
+
+Config por ambiente (o daemon do omarchy-brain-voice passa os valores de [claude] do config.toml).
+  OMARCHY_TTS_VOICE   pf_dora (padrão) | pm_alex | pm_santa
+  OMARCHY_TTS_SPEED   1.0 (padrão); vale para os dois motores (Edge: 1.1 = +10%)
+  OMARCHY_TTS_ENGINE  kokoro (padrão, local) | edge (online: o TEXTO vai à Microsoft)
+  OMARCHY_TTS_EDGE_VOICE  pt-BR-FranciscaNeural (padrão; só pt-BR, não troca de idioma sozinha)
+  Com engine=edge, qualquer falha (sem internet, erro, até no meio da fala) cai no Kokoro sozinho
+  e o Edge fica 2 min em pausa.
+  OMARCHY_TTS_SPEAK_MAX_CHARS  700 se rodar sozinho; o omarchy-brain-voice passa 3000 (0 = sem limite)
+"""
+
+import json
+import os
+import queue
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+HOME = os.path.expanduser("~")
+MODEL_DIR = os.path.join(HOME, ".local/share/omarchy-brain-voice/kokoro")
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~/.cache"), "omarchy-brain-voice")
+STATE = os.path.join(HOME, ".local/state/omarchy-brain-voice")
+
+VOICE = os.environ.get("OMARCHY_TTS_VOICE", "pf_dora")
+SPEED = float(os.environ.get("OMARCHY_TTS_SPEED", "1.0"))
+MAX_CHARS = int(os.environ.get("OMARCHY_TTS_SPEAK_MAX_CHARS", "700"))
+LANG = "pt-br"
+ENGINE = os.environ.get("OMARCHY_TTS_ENGINE", "kokoro").strip().lower()
+EDGE_VOICE = os.environ.get("OMARCHY_TTS_EDGE_VOICE", "pt-BR-FranciscaNeural")
+EDGE_BIN = os.path.join(HOME, ".local/share/omarchy-brain-voice/edge-venv/bin/edge-tts")
+EDGE_TIMEOUT = 40  # medido: 500 chars levaram 9 a 19 s em horas de pico; blocos menores + folga
+EDGE_BLOCO = 300   # caracteres por ida à rede (blocos grandes demoram e estouram o tempo)
+EDGE_PAUSA = 120  # segundos sem tentar o Edge depois de uma falha
+# Trechos entre « » são falados em inglês (aula de inglês): voz e idioma próprios.
+VOICE_EN = os.environ.get("OMARCHY_TTS_VOICE_EN", "af_heart")
+LANG_EN = "en-us"
+# Inglês sai mais devagar (aluno A2): fator sobre a velocidade normal. 0.8 = 20% mais lento.
+SPEED_EN = float(os.environ.get("OMARCHY_TTS_SPEED_EN", "0.8"))
+
+LEVEL_PATH = os.path.join(RUNTIME, "level")
+SOCK_PATH = os.path.join(RUNTIME, "speak.sock")
+PID_PATH = os.path.join(RUNTIME, "speak.pid")
+
+
+def muted() -> bool:
+    return os.path.exists(os.path.join(STATE, "muted"))
+
+
+# ------------------------------------------------------------------ texto ---
+
+def clean(text: str) -> str:
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    text = re.sub(r"~~~.*?~~~", " ", text, flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"https?://\S+", " ", text)
+    text = re.sub(r"^\s*\|.*$", " ", text, flags=re.M)
+    text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.M)
+    text = re.sub(r"^\s*>[>\s]*", "", text, flags=re.M)
+    text = re.sub(r"^\s*[-*+]\s+", "", text, flags=re.M)
+    text = re.sub(r"[*_~]{1,3}", "", text)
+    text = re.sub(r"[\U0001F300-\U0001FAFF\u2700-\u27bf]", " ", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
+def limit(text: str, limit_chars: int) -> str:
+    if limit_chars <= 0 or len(text) <= limit_chars:
+        return text
+    corte = text[:limit_chars]
+    fim = max(corte.rfind(". "), corte.rfind("! "), corte.rfind("? "))
+    return corte[: fim + 1] if fim > 40 else corte
+
+
+# ------------------------------------------------------------------ nível ---
+
+class Leveler(threading.Thread):
+    """Publica '<mic> <fala>' a ~16 Hz enquanto há áudio previsto para tocar."""
+
+    def __init__(self, path: str):
+        super().__init__(daemon=True)
+        self.path = path
+        self.lock = threading.Lock()
+        self.value = 0.0
+        self.until = 0.0
+        self.done = False
+
+    def push(self, rms: float, duration: float) -> None:
+        with self.lock:
+            self.value = max(self.value * 0.5, min(1.0, rms * 4.0))
+            self.until = max(self.until, time.monotonic() + duration)
+
+    def run(self) -> None:
+        while not self.done:
+            with self.lock:
+                value = self.value if time.monotonic() < self.until else 0.0
+            try:
+                tmp = self.path + ".tmp"
+                with open(tmp, "w") as fh:
+                    fh.write(f"0.000 {value:.3f}\n")
+                os.replace(tmp, self.path)
+            except OSError:
+                pass
+            time.sleep(0.06)
+
+    def finish(self) -> None:
+        with self.lock:
+            self.value = 0.0
+            self.until = 0.0
+        time.sleep(0.08)
+        self.done = True
+        self.join(timeout=1)
+
+
+def rms_of(samples) -> float:
+    import numpy as np
+
+    if samples.size == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))
+
+
+def player_command() -> list[str]:
+    """Comando que toca PCM s16le 24 kHz mono direto do stdin.
+
+    `pw-play` não serve: ele usa libsndfile e não lê PCM cru de um pipe.
+    """
+    if shutil.which("pacat"):
+        return ["pacat", "--raw", "--format=s16le", "--rate=24000",
+                "--channels=1", "--latency-msec=80"]
+    if shutil.which("ffplay"):
+        return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "error",
+                "-f", "s16le", "-ar", "24000", "-ch_layout", "mono", "-"]
+    if shutil.which("mpv"):
+        return ["mpv", "--no-video", "--really-quiet", "--no-terminal",
+                "--demuxer=rawaudio", "--audio-samplerate=24000",
+                "--audio-format=s16", "-"]
+    raise SystemExit("omarchy-brain-voice-speak: nenhum tocador (pacat, ffplay, mpv) encontrado")
+
+
+# --------------------------------------------------------------- playback ---
+
+_gen = 0
+_gen_lock = threading.Lock()
+_play_lock = threading.Lock()
+_pacat = None
+_pacat_lock = threading.Lock()
+
+# 80 ms de PCM por escrita: dá para perceber travamento do tocador.
+FATIA = 3840
+
+
+def tocador():
+    """Um pacat só, vivo entre falas: evita reabrir a saída a cada resposta."""
+    global _pacat
+    with _pacat_lock:
+        if _pacat is None or _pacat.poll() is not None:
+            _pacat = subprocess.Popen(
+                player_command(),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        return _pacat
+
+
+def derrubar_tocador() -> None:
+    """Corta o áudio em andamento, sem derrubar o daemon."""
+    global _pacat
+    with _pacat_lock:
+        if _pacat is not None:
+            try:
+                if _pacat.poll() is None:
+                    _pacat.terminate()
+                _pacat.wait(timeout=1)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        _pacat = None
+
+
+# Limites de caracteres por bloco: o primeiro é curto para o som começar cedo
+# (a síntese leva ~55 ms por caractere na CPU); os seguintes crescem devagar
+# para a geração acompanhar a fala sem picotar a prosódia.
+LIMITES = (28, 34, 40, 46, 52)
+
+
+def _limite(indice: int) -> int:
+    return LIMITES[min(indice, len(LIMITES) - 1)]
+
+
+def pedacos(texto: str) -> list:
+    """Quebra em blocos curtos: o primeiro começa a tocar antes do texto todo.
+
+    Prefere cortar em fim de frase, depois em vírgula/;/:, e só por último por
+    palavra.
+    """
+    saida: list = []
+    atual = ""
+
+    def fechar() -> None:
+        nonlocal atual
+        if atual:
+            saida.append(atual)
+            atual = ""
+
+    def juntar(parte: str) -> None:
+        nonlocal atual
+        limite = _limite(len(saida))
+        if len(atual + " " + parte if atual else parte) <= limite:
+            atual = (atual + " " + parte).strip()
+            return
+        proximo = _limite(len(saida) + (1 if atual else 0))
+        if len(parte) <= proximo:
+            fechar()
+            atual = parte
+            return
+        # Parte sem pontuação maior que o limite: preenche por palavra.
+        for palavra in parte.split():
+            limite = _limite(len(saida))
+            if atual and len(atual) + 1 + len(palavra) > limite:
+                fechar()
+            atual = (atual + " " + palavra).strip()
+
+    for frase in re.split(r"(?<=[.!?…])\s+", texto):
+        frase = frase.strip()
+        if not frase:
+            continue
+        for parte in re.split(r"(?<=[,;:])\s+", frase):
+            if parte.strip():
+                juntar(parte.strip())
+        # Fim de frase: fecha o bloco para a pausa cair no lugar certo.
+        fechar()
+    fechar()
+    return saida or [texto]
+
+
+_tocando = False
+
+
+def cancelar() -> None:
+    """Corta a fala atual sem derrubar o daemon."""
+    global _gen
+    with _gen_lock:
+        _gen += 1
+    derrubar_tocador()
+
+
+def segmentos(texto: str, voice: str) -> list:
+    """Divide em (pedaço, voz, idioma, fator de velocidade): «inglês» usa a voz inglesa, mais lenta."""
+    saida = []
+    for i, parte in enumerate(re.split(r"«([^»]*)»", texto)):
+        if not parte.strip():
+            continue
+        ingles = i % 2 == 1
+        for pedaco in pedacos(parte.strip()):
+            saida.append((pedaco, VOICE_EN if ingles else voice, LANG_EN if ingles else LANG,
+                          SPEED_EN if ingles else 1.0))
+    return saida
+
+
+def edge_rate(speed: float) -> str:
+    """Velocidade 1.0 = normal; 1.1 vira '+10%' no edge-tts (limite 0.5 a 2.0)."""
+    return f"{round((max(0.5, min(2.0, speed)) - 1.0) * 100):+d}%"
+
+
+def edge_partes(texto: str) -> list:
+    """Primeira frase sozinha (o som começa cedo) e o resto em poucos blocos (cada bloco é uma ida à rede)."""
+    texto = texto.replace("«", "").replace("»", "")
+    frases = [f for f in re.split(r"(?<=[.!?…])\s+", texto) if f.strip()]
+    if not frases:
+        return [texto]
+    # Primeiro bloco: frases até ~80 caracteres (uma só como "Certo." deixa o áudio acabar antes
+    # do próximo bloco ficar pronto, e a fala parece parar).
+    primeiro, i = frases[0], 1
+    while len(primeiro) < 80 and i < len(frases):
+        primeiro += " " + frases[i]
+        i += 1
+    partes, resto = [primeiro], ""
+    for frase in frases[i:]:
+        if resto and len(resto) + len(frase) > EDGE_BLOCO:
+            partes.append(resto)
+            resto = ""
+        resto = (resto + " " + frase).strip()
+    if resto:
+        partes.append(resto)
+    return partes
+
+
+def edge_gerar(texto: str, voz: str, speed: float):
+    """Texto -> (amostras float32, 24000 Hz) pelo edge-tts (online) e ffmpeg. Levanta OSError se falhar."""
+    import tempfile
+
+    if not os.path.exists(EDGE_BIN):
+        raise OSError(f"edge-tts não instalado ({EDGE_BIN})")
+    import numpy as np
+
+    with tempfile.TemporaryDirectory(prefix="oma-edge-") as pasta:
+        mp3 = os.path.join(pasta, "fala.mp3")
+        arq = os.path.join(pasta, "texto.txt")
+        with open(arq, "w", encoding="utf-8") as fh:
+            fh.write(texto)
+        try:
+            r = subprocess.run([EDGE_BIN, "--voice", voz, f"--rate={edge_rate(speed)}",
+                                "--file", arq, "--write-media", mp3],
+                               capture_output=True, timeout=EDGE_TIMEOUT)
+            if r.returncode != 0 or not os.path.exists(mp3):
+                raise OSError("edge-tts falhou: " + r.stderr.decode("utf-8", "replace")[-200:])
+            d = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", mp3, "-f", "f32le",
+                                "-ac", "1", "-ar", "24000", "-"],
+                               capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired as erro:
+            raise OSError("edge-tts demorou demais") from erro
+        if d.returncode != 0 or not d.stdout:
+            raise OSError("ffmpeg não decodificou o áudio do edge-tts")
+        return np.frombuffer(d.stdout, dtype=np.float32), 24000
+
+
+def sintetizar(kokoro, partes: list, speed: float, minha: int, gerar=None):
+    """Gera o áudio de cada pedaço. Com OMARCHY_TTS_PIPELINE=1 (padrão) a geração do próximo
+    pedaço acontece enquanto o anterior toca, para não haver pausa entre eles."""
+    def gerar_kokoro(parte):
+        pedaco, voz, idioma, fator = parte
+        return kokoro.create(pedaco, voice=voz, speed=max(0.5, min(2.0, speed * fator)), lang=idioma)
+
+    gerar = gerar or gerar_kokoro
+
+    def ativo() -> bool:
+        with _gen_lock:
+            return minha == _gen
+
+    if os.environ.get("OMARCHY_TTS_PIPELINE", "1") == "0":
+        for parte in partes:
+            if not ativo():
+                return
+            yield gerar(parte)
+        return
+
+    fila: queue.Queue = queue.Queue(maxsize=2)
+    fim = object()
+
+    def produzir() -> None:
+        try:
+            for parte in partes:
+                if not ativo():
+                    break
+                fila.put(gerar(parte))
+        except Exception as erro:  # repassa ao consumidor
+            fila.put(erro)
+        fila.put(fim)
+
+    threading.Thread(target=produzir, daemon=True).start()
+    while True:
+        item = fila.get()
+        if item is fim:
+            return
+        if isinstance(item, Exception):
+            raise OSError(f"síntese falhou: {item}")
+        yield item
+
+
+_edge_pausado_ate = 0.0
+
+
+def edge_disponivel() -> bool:
+    return time.monotonic() >= _edge_pausado_ate
+
+
+def pausar_edge(motivo) -> None:
+    """Depois de uma falha, o Edge descansa EDGE_PAUSA segundos: as falas vão direto ao Kokoro."""
+    global _edge_pausado_ate
+    _edge_pausado_ate = time.monotonic() + EDGE_PAUSA
+    print(f"omarchy-brain-voice-speak: edge falhou ({motivo}); Kokoro por {EDGE_PAUSA // 60} min",
+          file=sys.stderr, flush=True)
+
+
+def fonte_de_audio(kokoro, texto: str, voice: str, speed: float, minha: int, engine: str, edge_voice: str,
+                   info: dict | None = None):
+    """Áudio da fala. Com Edge (online): se ele falhar, o Kokoro fala o que faltou (a fala toda, se
+    a falha veio antes do primeiro som) e o Edge fica em pausa por EDGE_PAUSA segundos."""
+    info = info if info is not None else {}
+    info["voz"] = "kokoro"
+    partes = None
+    feitos = 0
+    if engine == "edge" and not edge_disponivel():
+        info["motivo"] = "edge em pausa"
+    if engine == "edge" and edge_disponivel():
+        info["voz"] = "edge"
+        partes = edge_partes(texto)
+        try:
+            for item in sintetizar(kokoro, partes, speed, minha,
+                                   gerar=lambda parte: edge_gerar(parte, edge_voice, speed)):
+                yield item
+                feitos += 1
+            return
+        except (OSError, ValueError) as erro:
+            pausar_edge(erro)
+            info["voz"] = "edge+kokoro" if feitos else "kokoro"
+            info["motivo"] = f"edge falhou: {str(erro)[:80]}"
+    resto = " ".join(partes[feitos:]) if partes else texto
+    if resto.strip():
+        yield from sintetizar(kokoro, segmentos(resto, voice), speed, minha)
+
+
+def tocador_travado(ultimo: float, esperando_sintese: bool, agora: float, limite: float = 6.0) -> bool:
+    """Tocador parado há mais de `limite` s. Esperar o próximo bloco do Edge (rede) não é trava:
+    antes o vigia derrubava o áudio nessa espera e a fala parava depois da primeira frase."""
+    return not esperando_sintese and agora - ultimo > limite
+
+
+def play(kokoro, texto: str, voice: str, speed: float, engine: str = "kokoro",
+         edge_voice: str = EDGE_VOICE, info: dict | None = None) -> bool:
+    """Sintetiza e toca. Uma fala nova corta a anterior."""
+    global _gen, _tocando
+
+    with _gen_lock:
+        _gen += 1
+        minha = _gen
+    if _tocando:
+        derrubar_tocador()
+
+    with _play_lock:
+        if minha != _gen:
+            return False
+        player = tocador()
+        leveler = Leveler(LEVEL_PATH)
+        leveler.start()
+        ultimo = [time.monotonic()]
+        esperando = [False]
+        parar = threading.Event()
+        _tocando = True
+
+        def vigiar() -> None:
+            # O tocador pode travar (saída suspensa, outro cliente no dispositivo).
+            while not parar.wait(0.5):
+                if player.poll() is not None:
+                    return
+                if tocador_travado(ultimo[0], esperando[0], time.monotonic()):
+                    print("omarchy-brain-voice-speak: tocador travado; reiniciando o áudio",
+                          file=sys.stderr, flush=True)
+                    derrubar_tocador()
+                    return
+
+        threading.Thread(target=vigiar, daemon=True).start()
+        try:
+            fonte = iter(fonte_de_audio(kokoro, texto, voice, speed, minha, engine, edge_voice, info))
+            while True:
+                esperando[0] = True
+                try:
+                    item = next(fonte, None)
+                finally:
+                    esperando[0] = False
+                    ultimo[0] = time.monotonic()
+                if item is None:
+                    break
+                samples, rate = item
+                passo = max(1, int(rate * 0.08))  # 80 ms de áudio
+                for i in range(0, len(samples), passo):
+                    with _gen_lock:
+                        if minha != _gen:
+                            break
+                    bloco = samples[i:i + passo]
+                    pcm = (bloco.clip(-1.0, 1.0) * 32767).astype("int16").tobytes()
+                    assert player.stdin is not None
+                    player.stdin.write(pcm)
+                    ultimo[0] = time.monotonic()
+                    leveler.push(rms_of(bloco), len(bloco) / float(rate))
+                if player.stdin is not None:
+                    player.stdin.flush()
+        except (BrokenPipeError, ValueError, OSError) as erro:
+            print(f"omarchy-brain-voice-speak: áudio interrompido ({erro})",
+                  file=sys.stderr, flush=True)
+        finally:
+            parar.set()
+            _tocando = False
+            leveler.finish()
+        return minha == _gen
+
+
+def carregar_modelo():
+    from kokoro_onnx import Kokoro
+
+    return Kokoro(os.path.join(MODEL_DIR, "kokoro-v1.0.onnx"),
+                  os.path.join(MODEL_DIR, "voices-v1.0.bin"))
+
+
+# ----------------------------------------------------------------- daemon ---
+
+def atender(conn: socket.socket, kokoro) -> None:
+    try:
+        dados = b""
+        conn.settimeout(5)
+        while not dados.endswith(b"\n"):
+            parte = conn.recv(65536)
+            if not parte:
+                return
+            dados += parte
+        pedido = json.loads(dados.decode("utf-8"))
+        if pedido.get("cancel"):
+            cancelar()
+            conn.sendall(b'{"ok":true,"cancelado":true}\n')
+            return
+        texto = (pedido.get("text") or "").strip()
+        if not texto:
+            conn.sendall(b'{"ok":true,"vazio":true}\n')
+            return
+        info: dict = {}
+        play(kokoro, texto,
+             pedido.get("voice") or VOICE,
+             float(pedido.get("speed") or SPEED),
+             pedido.get("engine") or ENGINE,
+             pedido.get("edge_voice") or EDGE_VOICE, info)
+        conn.sendall(json.dumps({"ok": True, **info}).encode() + b"\n")
+    except (OSError, ValueError) as erro:
+        try:
+            conn.sendall(json.dumps({"ok": False, "erro": str(erro)}).encode() + b"\n")
+        except OSError:
+            pass
+    finally:
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+
+def serve() -> int:
+    os.makedirs(RUNTIME, exist_ok=True)
+    t0 = time.monotonic()
+    kokoro = carregar_modelo()
+    try:
+        os.unlink(SOCK_PATH)
+    except OSError:
+        pass
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(SOCK_PATH)
+    os.chmod(SOCK_PATH, 0o600)
+    srv.listen(8)
+    print(f"omarchy-brain-voice-speak: daemon pronto em {time.monotonic() - t0:.1f}s "
+          f"({SOCK_PATH})", file=sys.stderr, flush=True)
+
+    parar = threading.Event()
+
+    def encerrar(_s, _f):
+        parar.set()
+
+    signal.signal(signal.SIGTERM, encerrar)
+    signal.signal(signal.SIGINT, encerrar)
+
+    srv.settimeout(0.5)
+    while not parar.is_set():
+        try:
+            conn, _ = srv.accept()
+        except socket.timeout:
+            continue
+        except OSError:
+            break
+        threading.Thread(target=atender, args=(conn, kokoro), daemon=True).start()
+
+    try:
+        os.unlink(SOCK_PATH)
+    except OSError:
+        pass
+    return 0
+
+
+# ----------------------------------------------------------------- cliente ---
+
+def daemon_vivo() -> bool:
+    if not os.path.exists(SOCK_PATH):
+        return False
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.4)
+        s.connect(SOCK_PATH)
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+def garantir_daemon() -> bool:
+    if daemon_vivo():
+        return True
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "serve"],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(300):
+        if daemon_vivo():
+            return True
+        time.sleep(0.1)
+    return daemon_vivo()
+
+
+def cancelar_fala() -> int:
+    if not daemon_vivo():
+        return 0
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.connect(SOCK_PATH)
+        s.sendall(b'{"cancel":true}\n')
+        resposta = b""
+        while not resposta.endswith(b"\n"):
+            parte = s.recv(4096)
+            if not parte:
+                break
+            resposta += parte
+        s.close()
+        return 0 if not resposta or json.loads(resposta.decode()).get("ok") else 1
+    except (OSError, ValueError) as erro:
+        print(f"omarchy-brain-voice-speak: não consegui cancelar ({erro})", file=sys.stderr)
+        return 1
+
+
+def falar(texto: str, inline: bool = False) -> int:
+    if muted():
+        return 0
+    texto = limit(clean(texto), MAX_CHARS)
+    if not texto:
+        return 0
+
+    if not inline and garantir_daemon():
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(120)
+            s.connect(SOCK_PATH)
+            s.sendall(json.dumps({"text": texto, "voice": VOICE, "speed": SPEED,
+                                  "engine": ENGINE, "edge_voice": EDGE_VOICE}).encode() + b"\n")
+            resposta = b""
+            while not resposta.endswith(b"\n"):
+                parte = s.recv(4096)
+                if not parte:
+                    break
+                resposta += parte
+            s.close()
+            if resposta.strip():
+                dados = json.loads(resposta.decode())
+                if dados.get("voz"):
+                    extra = f" ({dados['motivo']})" if dados.get("motivo") else ""
+                    print(f"voz: {dados['voz']}{extra}", file=sys.stderr, flush=True)
+                return 0 if dados.get("ok") else 1
+        except (OSError, ValueError) as erro:
+            print(f"omarchy-brain-voice-speak: daemon falhou ({erro}); falando direto",
+                  file=sys.stderr, flush=True)
+
+    # Reserva: carrega o modelo aqui mesmo.
+    kokoro = carregar_modelo()
+    info: dict = {}
+    play(kokoro, texto, VOICE, SPEED, ENGINE, EDGE_VOICE, info)
+    print(f"voz: {info.get('voz', 'kokoro')}", file=sys.stderr, flush=True)
+    return 0
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if args and args[0] == "serve":
+        return serve()
+    if args and args[0] == "cancel":
+        return cancelar_fala()
+    if args and args[0] == "stop":
+        try:
+            with open(PID_PATH) as fh:
+                os.kill(int(fh.read().strip()), signal.SIGTERM)
+        except (OSError, ValueError):
+            pass
+        return 0
+
+    inline = False
+    if args and args[0] == "--inline":
+        inline = True
+        args = args[1:]
+
+    bruto = " ".join(args) if args else sys.stdin.read()
+    try:
+        return falar(bruto, inline=inline)
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

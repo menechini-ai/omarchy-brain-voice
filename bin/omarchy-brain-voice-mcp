@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""MCP bridge (stdio) between Claude Code and the running omarchy-brain-voice daemon.
+
+Claude Code lists the desktop tools from here and every call is forwarded to the
+daemon's control socket, so the policy gate and confirmations stay in one place.
+"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from omarchy_brain_voice import config as cfg  # noqa: E402
+from omarchy_brain_voice.session import send_control  # noqa: E402
+from omarchy_brain_voice.aula import SCHEMAS as AULA_SCHEMAS  # noqa: E402
+from omarchy_brain_voice.sessao import SCHEMAS as SESSAO_SCHEMAS  # noqa: E402
+from omarchy_brain_voice.tools import tools_for  # noqa: E402
+
+
+def reply(msg_id, result=None, error=None):
+    body = {"jsonrpc": "2.0", "id": msg_id}
+    if error is not None:
+        body["error"] = error
+    else:
+        body["result"] = result
+    sys.stdout.write(json.dumps(body) + "\n")
+    sys.stdout.flush()
+
+
+def main() -> int:
+    config = cfg.load()
+    tools = [{"name": t["name"], "description": t["description"],
+              "inputSchema": t["input_schema"]} for t in [*tools_for(config), *(AULA_SCHEMAS + SESSAO_SCHEMAS if config.engine == "claude" else [])]]
+    for raw in sys.stdin:
+        if not raw.strip():
+            continue
+        try:
+            msg = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        method, msg_id = msg.get("method", ""), msg.get("id")
+        if method == "initialize":
+            reply(msg_id, {"protocolVersion": msg.get("params", {}).get("protocolVersion", "2024-11-05"),
+                           "capabilities": {"tools": {}},
+                           "serverInfo": {"name": "omarchy", "version": "1"}})
+        elif method == "tools/list":
+            reply(msg_id, {"tools": tools})
+        elif method == "tools/call":
+            params = msg.get("params", {})
+            payload = json.dumps({"name": params.get("name", ""),
+                                  "args": params.get("arguments") or {}})
+            try:
+                text = send_control("tool " + payload, timeout=180)
+                is_error = text.startswith("ERROR")
+            except (ConnectionError, OSError) as exc:
+                text, is_error = f"ERROR: daemon unavailable: {exc}", True
+            reply(msg_id, {"content": [{"type": "text", "text": text}], "isError": is_error})
+        elif msg_id is not None and method != "notifications/initialized":
+            reply(msg_id, error={"code": -32601, "message": f"unknown method {method}"})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

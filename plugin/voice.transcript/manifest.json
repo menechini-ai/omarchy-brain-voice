@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "voice.transcript",
+  "name": "Voice transcript",
+  "version": "0.1.0",
+  "author": "omarchy-brain-voice",
+  "description": "A glass card with what you said and what the assistant answered, while voice control is listening.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "VoiceTranscript.qml"
+  }
+}

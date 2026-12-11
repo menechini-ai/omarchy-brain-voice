@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "voice.orb",
+  "name": "Voice dock",
+  "version": "0.4.0",
+  "author": "omarchy-brain-voice",
+  "description": "A themed dock at the bottom of the screen while voice control is listening: level bars, mode menu and stop.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "VoiceOrb.qml"
+  }
+}

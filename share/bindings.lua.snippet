@@ -1,0 +1,20 @@
+-- omarchy-brain-voice — add to ~/.config/hypr/bindings.lua
+--
+-- One key, one meaning: SUPER + SHIFT + V turns listening on, and turns it
+-- off again. There is no hold-to-talk and no always-on mode. While it is on,
+-- room audio streams to the API and the bar widget says so; while it is off,
+-- no recorder is running at all.
+--
+-- Deliberately avoids SUPER + V and SUPER + CTRL + V: Omarchy binds those to
+-- Universal paste and the clipboard manager. Check your current bindings before
+-- using SUPER + SHIFT + V; local customizations may already use it.
+
+if o.cmd_present("omarchy-brain-voice") then
+  o.bind("SUPER + SHIFT + V", "Toggle voice control", "omarchy-brain-voice listen toggle")
+  -- Settings card (mode, voice, speed...) and the Responder button for the
+  -- meeting/interview modes (the AI only answers when you ask).
+  o.bind("SUPER + ALT + V", "Voice settings", "omarchy-brain-voice settings")
+  o.bind("SUPER + ALT + R", "Voice: answer the last heard question", "omarchy-brain-voice listen answer")
+  -- While the bar shows "waiting for confirmation", click the widget or:
+  -- o.bind("SUPER + SHIFT + Y", "Confirm voice action", "omarchy-brain-voice listen confirm")
+end

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "voice.settings",
+  "name": "Voice settings",
+  "version": "0.1.0",
+  "author": "omarchy-brain-voice",
+  "description": "A settings card for the voice assistant, opened with `omarchy-brain-voice settings`.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "VoiceSettings.qml"
+  }
+}

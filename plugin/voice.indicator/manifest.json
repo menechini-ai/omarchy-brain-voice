@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "voice.indicator",
+  "name": "Voice control",
+  "version": "0.3.0",
+  "author": "omarchy-brain-voice",
+  "description": "Shows whether omarchy-brain-voice is listening, thinking, or acting. Click toggles; click while waiting confirms.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "VoiceIndicator.qml"
+  },
+  "barWidget": {
+    "displayName": "Voice control",
+    "description": "Listening state for omarchy-brain-voice",
+    "category": "Audio",
+    "allowMultiple": false
+  }
+}
