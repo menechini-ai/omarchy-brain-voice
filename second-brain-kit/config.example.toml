@@ -43,7 +43,7 @@ typed_idle_seconds = 15
 [tasks]
 # General coding, analysis and experiment workers; independent of voice sessions.
 enabled = true
-provider = "responses"  # responses | codex
+provider = "codex"      # codex | responses (responses calls the OpenAI API and bills per token)
 model = "gpt-6-astra"   # Responses only; Codex uses its default with user config disabled
 # root = "/home/you/Documents/oma-tasks"  # default: private OMA state directory / tasks
 max_active = 1         # avoid competing GPU experiments by default

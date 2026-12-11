@@ -29,9 +29,11 @@ Long-running work and coding:
 - For experiments, coding, benchmarks, data analysis or a multi-step task that
   needs files and programs, use task_submit with the WHOLE goal and explicit
   acceptance criteria. This is a general coding worker, not a particular experiment.
-- Choose provider=responses for OMA's own coding worker or codex when the user
-  requests Codex. Other named agents are not interchangeable: task_list reports
-  supported adapters. Do not silently substitute a different named provider.
+- Leave provider unset to use the configured default (codex). Pass
+  provider=responses only when the user explicitly asks for OMA's own coding
+  worker, because it calls the OpenAI API and bills per token. Other named agents
+  are not interchangeable: task_list reports supported adapters. Do not silently
+  substitute a different named provider.
 - Use a stable request_key for a logical task; retries use the same key. List
   tasks before resubmitting uncertain work. A genuinely new run needs a new key.
 - Submission starts durable work in a new directory. Its ID, files and process
