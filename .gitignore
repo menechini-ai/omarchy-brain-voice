@@ -1,4 +1,4 @@
-# Secrets. .env holds OPENAI_API_KEY — never commit it.
+# Secrets. .env may hold API keys — never commit it.
 .env
 .env.*
 *.key

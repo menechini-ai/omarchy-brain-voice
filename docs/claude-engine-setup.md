@@ -160,8 +160,7 @@ Resumo dos campos principais:
 - `engine = "claude"`
 - `[claude]`: `provider = "claude-code"`, `model = "claude-haiku-5-5"`, `tts = "edge"`,
   `voice = "pf_dora"` (reserva Kokoro), `speed`, `silence`, `idle_minutes`.
-- Não é preciso chave de API nenhuma com este motor. O arquivo `~/.config/omarchy-brain-voice/env`
-  (permissão 600) só serve a outros motores.
+- Não é preciso chave de API nenhuma com este motor.
 
 Modo de sessão (`session_mode`: `off`, `interview`, `meet` ou `training`) e a maioria dos campos acima
 também mudam pelo painel de configuração (`Super+Alt+V`) ou por `omarchy-brain-voice settings set <chave> <valor>`.
