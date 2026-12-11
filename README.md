@@ -33,8 +33,7 @@
 omarchy-brain-voice lets you talk to an Omarchy desktop: move windows, open applications, read a page,
 manage a background task, or take notes in a meeting. By default Claude (through your Claude Code login,
 so no API key) plans and replies, while the microphone, voice activity detection, dictation and the
-voice run on your machine. OpenAI Realtime and Live are optional engines. Local tools carry out desktop
-actions through a policy gate.
+voice run on your machine. Local tools carry out desktop actions through a policy gate.
 
 On top of the assistant there are session modes: **Meet** and **Interview** stay silent and take notes,
 **Training** interviews you out loud, and every session ends as a structured note in your Obsidian vault
@@ -63,7 +62,6 @@ On top of the assistant there are session modes: **Meet** and **Interview** stay
 - **Claude through your login**: `provider = "claude-code"` uses your Claude Code plan; the daemon removes `ANTHROPIC_API_KEY` from the environment of `claude`
 - **Two voices**: Edge (online, the reply text goes to Microsoft) or Kokoro (100% local, also the fallback when Edge fails)
 - **Starts muted**: nothing is captured until you toggle listening on; muting stops the recorder
-- **Optional engines**: OpenAI Realtime and Live (see [Live backend](docs/live.md))
 
 ### Desktop control
 
@@ -162,7 +160,7 @@ Model asks for a tool -> policy gate (allow / confirm / deny)
 
 - An Omarchy desktop with Hyprland and Python 3.11 or later
 - PipeWire with a working microphone and output device
-- A Claude Code login (`engine = "claude"`), or an OpenAI API key for the optional OpenAI engines
+- A Claude Code login (`engine = "claude"`); no API key is needed
 - Superwhisper in Offline mode, FFmpeg and `git`
 - Optional: `tmux`, `wtype`, `ydotool`, `grim`, `tesseract` (`doctor` reports which capabilities are available)
 
@@ -255,16 +253,6 @@ Setup needs `~/.local/share/omarchy-brain-voice/tts-venv` (kokoro-onnx, onnxrunt
 (edge-tts), the Kokoro model in `kokoro/` and `vad/silero_vad.onnx`. The bootstrap script and section 4 of the
 [setup guide](docs/claude-engine-setup.md) describe how to create them; `install.sh` does not.
 
-### Optional OpenAI engines
-
-```toml
-[openai]
-engine = "live"                     # or "realtime"
-```
-
-Keys go in `~/.config/omarchy-brain-voice/env` (mode 600). A key exported only in a terminal does not
-reach the systemd service. See [Live setup](docs/live.md). Realtime and Live audio goes to OpenAI.
-
 ### Paths
 
 The Python application honors `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and
@@ -327,7 +315,7 @@ applications. In short:
 - **Fixed blocks**: `rm`, `unlink`, `find -delete`, `.env` files, keys, `.ssh`, `.aws` and credentials are denied without asking
 - **Locked turns**: research, control and silent-session turns each get their own tool set, checked in code
 - **Untrusted input**: page text, screenshots, tool results and heard speech can contain prompt injection and are treated as data
-- **Data leaving the machine**: with the Claude engine only the transcribed text goes to Claude, plus the reply text to Microsoft when `tts = "edge"`. With the OpenAI engines microphone audio goes to OpenAI
+- **Data leaving the machine**: with the Claude engine only the transcribed text goes to Claude, plus the reply text to Microsoft when `tts = "edge"`. Microphone audio never leaves the machine
 - **Tasks**: bubblewrap namespaces and a restricted filesystem, network off unless requested
 - **Publication guard**: `tools/check_public_files.py` blocks keys, tokens, personal paths and e-mails; gitleaks runs in CI
 
@@ -343,7 +331,7 @@ omarchy-brain-voice/
 ├── second-brain-kit/          # skills, vault templates, example CLAUDE.md and config
 ├── share/                     # config example, systemd unit, bindings snippet
 ├── omarchy/                   # `omarchy brain-voice ...` command aliases
-├── docs/                      # sessions, setup (pt-BR), diagnostics, live, tasks, architecture
+├── docs/                      # sessions, setup (pt-BR), diagnostics, tasks, architecture
 ├── tools/                     # check_quality.py, check_public_files.py, bootstrap script
 ├── tests/                     # offline regression suite
 ├── evals/                     # optional model evaluations
@@ -384,7 +372,6 @@ request; see [CONTRIBUTING.md](CONTRIBUTING.md).
 |-------|----------|
 | [Sessions](docs/sessions.md) | Interview, Meet and Training, the dock and panels, notes, safety |
 | [Claude engine setup](docs/claude-engine-setup.md) | Architecture and installing on another laptop (Portuguese) |
-| [Live backend](docs/live.md) | Setup, usage controls, browser delegation, recovery |
 | [Task workers](docs/task-workers.md) | Submit, inspect, cancel and resume durable work |
 | [Diagnostics](docs/diagnostics.md) | Troubleshooting, latency and private logs |
 | [System discovery](docs/omarchy-architecture.md) | How the assistant reads the installed desktop's capabilities |
