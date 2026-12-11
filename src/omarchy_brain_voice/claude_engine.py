@@ -34,7 +34,7 @@ import uuid
 import wave
 from pathlib import Path
 
-from . import aula, capabilities, sessao, usage
+from . import aula, capabilities, intents, sessao, usage
 from .config import Config, ENV_FILE, RUNTIME_DIR, STATE_DIR
 from .feedback import Feedback
 from .persona import PERSONA
@@ -468,6 +468,7 @@ class ClaudeSession:
         self._cc_session = ""
         self._cc_started = False
         self._turn_note = ""
+        self._intents: list[intents.Intent] | None = None  # local shortcuts, loaded on first use
         # api provider: message history.
         self._messages: list[dict] = []
 
@@ -775,6 +776,8 @@ class ClaudeSession:
                 if _matches(text, CONFIRM_WORDS + self.config.confirm_words, allow_negation=False):
                     self._speak(self._confirm())
                     return
+            if not force and self._try_intent(text):
+                return
             self.feedback.state("thinking", text)
             started = time.monotonic()
             web_ok, self._turn_note = False, ""
@@ -812,6 +815,44 @@ class ClaudeSession:
             if self.executor.pending:
                 self.feedback.state("confirm", self.executor.pending.description)
             self._speak(reply)
+
+    def _try_intent(self, text: str) -> bool:
+        """A short exact phrase ("abre o terminal") runs a desktop tool with no model call.
+
+        Skipped during sessions and lessons, with a gated action waiting, and unless the user turned
+        it on. The call goes through the same policy gate as every model tool call.
+        """
+        if (not self.config.intents_enabled or self.executor.pending or sessao.ativa() or aula.ativa()
+                or aula.web_pendente()):
+            return False
+        hit = intents.match(text, self._intent_list())
+        if not hit:
+            return False
+        intent, args = hit
+        self.feedback.state("acting", intent.name)
+        result = self.executor.call(intent.tool, args)
+        if result.ok:
+            reply = intent.reply
+        elif self.executor.pending:
+            self.feedback.state("confirm", self.executor.pending.description)
+            reply = f"Preciso da sua confirmação: {self.executor.pending.description}. Diga confirma ou cancela."
+        else:
+            reply = "Não consegui: " + (result.output or "erro")[:120]
+        self.feedback.log(f"intent  {intent.name} -> {intent.tool} {args!r}: {'ok' if result.ok else 'no'}")
+        if self.config.intents_speak or not result.ok:
+            self._speak(reply)
+        else:
+            self.feedback.notify("OMA", reply)
+            self.feedback.conversation("assistant", reply)
+            self.feedback.state("listening" if self.active else "idle")
+        return True
+
+    def _intent_list(self):
+        if self._intents is None:
+            self._intents, problems = intents.load(self.config)
+            for problem in problems:
+                self.feedback.log(f"intent  ignored: {problem}")
+        return self._intents
 
     def _maybe_parcial(self) -> None:
         """A cada 40 falas, resume o trecho em segundo plano (Haiku, sem ferramentas, no plano do Claude Code)."""

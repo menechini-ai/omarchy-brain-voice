@@ -27,6 +27,19 @@ max_log_bytes = 8388608
 # These are workload limits, not a dollar cap. No worker/API request starts at boot.
 # Each submission records whether its programs may use the network (default false).
 
+[intents]
+# Local shortcuts: a short, exact phrase ("abre o terminal") runs a desktop tool with no model call.
+# Off by default. Never used during Meet, Interview, Training or a lesson. Run
+# `omarchy-brain-voice intents` to list them and `intents test "frase"` to see what a phrase runs.
+enabled = false
+speak = true          # false: desktop notification only, no voice
+# Your own phrases win over the built-in ones. Tools allowed: launch_app, omarchy_cli, hypr_dispatch.
+# [[intents.custom]]
+# say = ["abre o spotify", "toca música"]
+# tool = "omarchy_cli"
+# args = { command = "launch spotify" }
+# reply = "Abrindo o Spotify."
+
 [navigation]
 # Your personal news workspace. Empty means OMA asks instead of guessing.
 news_sources = []

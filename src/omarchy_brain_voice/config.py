@@ -136,7 +136,7 @@ RETIRED_SECTIONS = {"live", "realtime", "network"}
 
 # Sections whose keys are namespaced rather than flattened, because the plain
 # names are already taken by another section.
-PREFIXED_SECTIONS = {"tasks", "claude"}
+PREFIXED_SECTIONS = {"tasks", "claude", "intents"}
 
 # List-valued policy keys union with the built-in lists unless the matching
 # `*_replace` flag is set. Unknown keys are kept so doctor can report typos.
@@ -193,6 +193,11 @@ class Config:
     claude_session_mode: str = "off"       # off | interview | meet | training (abre a sessão ao ligar a escuta)
     claude_continuous: bool = True         # volta a ouvir depois de responder, até desligar
 
+
+    # --- intents: local shortcuts that skip the model (see intents.py) -----
+    intents_enabled: bool = False
+    intents_speak: bool = True  # False: only a desktop notification, no voice
+    intents_custom: list = field(default_factory=list)  # [[intents.custom]] tables
 
     # Personal sources used by "my news"; empty means ask rather than invent.
     news_sources: list[str] = field(default_factory=list)
