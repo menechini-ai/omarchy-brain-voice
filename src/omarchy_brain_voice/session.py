@@ -1,7 +1,7 @@
 """Unix control socket shared by the daemon and the CLI.
 
 `omarchy-brain-voice listen toggle` (and the SUPER + SHIFT + V binding) talk to a
-running realtime session through this socket. Confirm/cancel are local —
+running voice session through this socket. Confirm/cancel are local —
 they do not go through the model — so a held action can be released without
 trusting a transcript.
 """

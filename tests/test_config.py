@@ -20,7 +20,7 @@ class ConfigLoadTests(unittest.TestCase):
         return path
 
     def test_unknown_keys_are_kept_for_doctor(self):
-        path = self.write('[ears]\nenginee = "realtime"\n')
+        path = self.write('[ears]\nenginee = "claude"\n')
         loaded = cfg.load(path)
         self.assertIn("enginee", loaded.unknown_keys)
 
@@ -32,12 +32,18 @@ class ConfigLoadTests(unittest.TestCase):
         self.assertEqual(loaded.unknown_keys, [])
         self.assertIn("mode", loaded.retired_keys)
 
-    def test_parallel_limit_and_personal_news_sources_load(self):
-        path = self.write('[live]\nmax_parallel_tools = 4\n[navigation]\nnews_sources = ["https://apnews.com/"]\n')
+    def test_personal_news_sources_load(self):
+        path = self.write('[navigation]\nnews_sources = ["https://apnews.com/"]\n')
         loaded = cfg.load(path)
-        self.assertEqual(loaded.live_max_parallel_tools, 4)
         self.assertEqual(loaded.news_sources, ["https://apnews.com/"])
         self.assertEqual(loaded.unknown_keys, [])
+
+    def test_removed_openai_sections_are_retired_not_typos(self):
+        path = self.write('[live]\nmodel = "x"\nvoice = "y"\n[realtime]\nmodel = "z"\n[openai]\nplanner_model = "gpt-4.1"\n')
+        loaded = cfg.load(path)
+        self.assertEqual(loaded.unknown_keys, [])
+        self.assertEqual(loaded.retired_keys, ["[live]", "[realtime]", "planner_model"])
+        self.assertEqual(loaded.engine, "claude")
 
     def test_a_retired_key_still_gets_explained(self):
         self.assertIn("toggle", cfg.RETIRED_KEYS["mode"])

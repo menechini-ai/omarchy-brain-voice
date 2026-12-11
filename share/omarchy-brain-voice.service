@@ -3,7 +3,7 @@ Description=omarchy-brain-voice — voice control for Omarchy
 Documentation=https://github.com/menechini-ai/omarchy-brain-voice#readme
 PartOf=graphical-session.target
 After=graphical-session.target
-# A missing python-websockets or API key is not a transient fault: without
+# A missing dependency or configuration error is not a transient fault: without
 # the rate limit the daemon restarts every 3 s forever and floods the journal.
 StartLimitIntervalSec=60
 StartLimitBurst=3
@@ -11,9 +11,9 @@ StartLimitBurst=3
 [Service]
 Type=simple
 ExecStart=%h/.local/share/omarchy-brain-voice/bin/omarchy-brain-voice run
-# A key exported in your shell does not reach a systemd user unit. Put
-# OPENAI_API_KEY in ~/.config/omarchy-brain-voice/env — one KEY=value per line,
-# chmod 600. The installer creates that file empty.
+# A variable exported in your shell does not reach a systemd user unit. Put it in
+# ~/.config/omarchy-brain-voice/env — one KEY=value per line, chmod 600. The
+# installer creates that file empty; the Claude engine needs nothing in it.
 EnvironmentFile=-%h/.config/omarchy-brain-voice/env
 # Unexpected disconnects (idle timeout, PipeWire death) return non-zero so
 # this restarts them. `listen quit` and SIGINT return 0 and stay down.
