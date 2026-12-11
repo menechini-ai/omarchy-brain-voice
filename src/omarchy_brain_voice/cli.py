@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, audio, capabilities, config as cfg, usage
+from . import __version__, audio, capabilities, config as cfg, intents, usage
 from .session import daemon_running, send_control
 
 LISTEN_ACTIONS = ("toggle", "start", "stop", "quit", "confirm", "cancel", "say", "answer", "keep", "ask", "end")
@@ -82,6 +82,28 @@ def cmd_settings(args, config) -> int:
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    return 0
+
+
+def cmd_intents(args, config) -> int:
+    """List the local shortcuts, or show what a phrase would run (nothing is executed)."""
+    available, problems = intents.load(config)
+    for problem in problems:
+        print(f"ignored: {problem}", file=sys.stderr)
+    if args.action == "test":
+        phrase = " ".join(args.words)
+        hit = intents.match(phrase, available)
+        print(f"normalised: {intents.normalize(phrase)!r}")
+        if not hit:
+            print("no shortcut: this phrase would go to the model")
+            return 1
+        intent, call = hit
+        print(f"shortcut {intent.name} ({intent.source}): {intent.tool} {json.dumps(call, ensure_ascii=False)}")
+        return 0
+    state = "on" if config.intents_enabled else "off ([intents] enabled = true turns it on)"
+    print(f"local shortcuts: {state}; sessions and lessons never use them")
+    for intent in available:
+        print(f"  {intent.name:<16} {intent.source:<8} {intent.tool} {json.dumps(intent.args, ensure_ascii=False)}")
     return 0
 
 
@@ -211,6 +233,13 @@ def cmd_doctor(args, config) -> int:
         print("    cannot come back in as yours. Set barge_in = true (headphones,")
         print("    or PipeWire echo-cancel) to interrupt her mid-sentence.")
 
+    print(_bold("\nshortcuts"))
+    available, intent_problems = intents.load(config)
+    print(f"  → local shortcuts {'on' if config.intents_enabled else 'off'}: {len(available)} phrases skip the model"
+          + ("" if config.intents_enabled else " (set [intents] enabled = true)"))
+    for problem in intent_problems:
+        print(f"  {_tick(False)} ignored: {problem}")
+
     print(_bold("\nhands"))
     for tool in ("hyprctl", "omarchy", "wtype", "notify-send", "uwsm-app"):
         print(f"  {_tick(bool(shutil.which(tool)))} {tool}")
@@ -311,6 +340,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("key", nargs="?")
     p.add_argument("value", nargs="?")
     p.set_defaults(func=cmd_settings)
+
+    p = sub.add_parser("intents", help="local voice shortcuts that skip the model (list, or test a phrase)")
+    p.add_argument("action", nargs="?", default="list", choices=("list", "test"))
+    p.add_argument("words", nargs="*", help="the phrase for `test`")
+    p.set_defaults(func=cmd_intents)
 
     p = sub.add_parser("status", help="what the daemon is doing (for the bar)")
     p.add_argument("--json", action="store_true")

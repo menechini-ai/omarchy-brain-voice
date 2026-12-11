@@ -68,6 +68,7 @@ On top of the assistant there are session modes: **Meet** and **Interview** stay
 - Controls applications, windows, workspaces and desktop settings
 - Reads browser pages and managed terminals, with OCR when text is unavailable
 - Discovers commands, shortcuts and applications from your installed system
+- **Local shortcuts** (off by default): short exact phrases such as "abre o terminal" or "aumenta o volume" run without a model call; see [Local voice shortcuts](docs/shortcuts.md)
 
 ### Sessions: Meet, Interview, Training
 
@@ -211,6 +212,7 @@ Without the service, run `omarchy-brain-voice run` in a terminal.
 | `omarchy-brain-voice listen end` / `keep` | End the open session with a summary / keep it after the inactivity warning |
 | `omarchy-brain-voice settings [toggle\|get\|set KEY VALUE\|restart]` | The settings card from a terminal |
 | `omarchy-brain-voice listen say "open a terminal"` | Send a typed request to the running daemon |
+| `omarchy-brain-voice intents [test "phrase"]` | List the local shortcuts, or show what a phrase would run |
 | `omarchy-brain-voice status --json` | Inspect daemon state |
 | `omarchy-brain-voice map` | Explore local capabilities without an API request |
 | `omarchy-brain-voice log -f` | Follow private diagnostic logs |
@@ -369,6 +371,7 @@ request; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Guide | Contents |
 |-------|----------|
+| [Local voice shortcuts](docs/shortcuts.md) | Phrases that skip the model, your own phrases, limits |
 | [Sessions](docs/sessions.md) | Interview, Meet and Training, the dock and panels, notes, safety |
 | [Claude engine setup](docs/claude-engine-setup.md) | Architecture and installing on another laptop (Portuguese) |
 | [Task workers](docs/task-workers.md) | Submit, inspect, cancel and resume durable work |
