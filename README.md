@@ -54,6 +54,24 @@ On top of the assistant there are session modes: **Meet** and **Interview** stay
 | **Safety** | Locked tool sets per turn, redaction, confirmation rules and a publication guard |
 | **CI** | Lint, tests on Python 3.11 and 3.14, secret scan and a privacy check on every push |
 
+### Screenshots
+
+Interview and Meet show two panels: what was heard on the left, the latest short answer on the
+right. Drag the panel by its top strip to move it; the position is remembered.
+
+<p align="center">
+  <img src="docs/images/interview-panels.png" alt="Interview mode: the transcript panel on the left and the answer panel on the right" width="820"/>
+</p>
+
+The dock sits at the bottom centre while listening is on: brain mark, an arrow that opens the mode
+menu, level bars that follow your voice and the reply, and a stop button.
+
+<p align="center">
+  <img src="docs/images/dock.png" alt="The voice dock" width="300"/>
+  &nbsp;&nbsp;
+  <img src="docs/images/dock-menu.png" alt="The dock with its mode menu open" width="300"/>
+</p>
+
 ## Features
 
 ### Voice engine
@@ -74,7 +92,7 @@ On top of the assistant there are session modes: **Meet** and **Interview** stay
 
 - **Meet and Interview** are silent: the AI never speaks, it only transcribes and takes notes. It answers only when you press **Responder**, using the last 8 heard lines, and only if there is a question
 - **Training** is a technical interview out loud (senior SRE and AI infrastructure level) with a grade on each answer
-- **Panels**: a dock with level bars, a mode menu and a stop button; a transcript card with Responder, Esclarecer, Recap and Pergunta de retorno; a settings card (`Super + Alt + V`)
+- **Panels**: a dock with level bars, a mode menu and a stop button; in Meet and Interview two panels (transcript on the left, short speakable answer on the right) with Responder, Esclarecer, Recap and Pergunta de retorno, movable by dragging the top strip; a settings card (`Super + Alt + V`)
 - **Safe by construction**: heard text is data from third parties; the turn has no desktop, write, skill or web tools
 
 See [Sessions](docs/sessions.md).
