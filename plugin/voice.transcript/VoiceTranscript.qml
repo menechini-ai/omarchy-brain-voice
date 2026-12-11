@@ -6,8 +6,8 @@ import qs.Commons
 
 // Conversation card.
 //
-// Interview / Meet ("compact" layout): a pill on top (Esconder, Encerrar), the
-// conversation with the heard question in italics and the answer below it,
+// Interview / Meet ("compact" layout): a pill on top (Esconder, Encerrar) and two
+// panels side by side: what was heard (left) and the latest answer (right),
 // quick-action chips (Responder, Esclarecer, Recap, Pergunta de retorno) and a
 // typed question field. The AI answers only when asked; nothing is spoken.
 // Normal / Training: the plain bubble list with a status strip.
@@ -30,6 +30,18 @@ Item {
   property bool hidden: false
   property real nowSeconds: Date.now() / 1000
 
+  // Two-panel layout (Interview / Meet): heard lines on the left, the latest answer on the right.
+  readonly property var heardTurns: turns.filter(t => t.role === "user")
+  readonly property string latestAnswer: {
+    for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role !== "user") return String(turns[i].text)
+    return ""
+  }
+  // Safe rich text for the answer: escape everything first, then allow only bold, bullets and line breaks.
+  function answerHtml(text) {
+    const esc = String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    return esc.split("\n").map(l => l.replace(/^\s*[-*]\s+/, "\u2022 ")).join("<br>")
+              .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+  }
   readonly property bool compact: sessaoModo === "reuniao" || sessaoModo === "entrevista"
   readonly property string dir: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-brain-voice/"
   readonly property bool fresh: updatedAt > 0 && (nowSeconds - updatedAt) < 900
@@ -120,7 +132,7 @@ Item {
     visible: root.awake
     anchors { bottom: true; right: true }
     margins { bottom: 36; right: 36 }
-    implicitWidth: root.compact ? 520 : 440
+    implicitWidth: root.compact ? 900 : 440
     implicitHeight: pillH + (root.hidden && root.compact ? 0 : cardH + (root.compact ? 8 : 0))
     color: "transparent"
     WlrLayershell.namespace: "omarchy-brain-voice-transcript"
@@ -226,15 +238,15 @@ Item {
       ListView {
         id: list
         x: 16
-        y: strip.y + strip.height + 8
-        width: card.width - 32
-        height: footer.y - y - 8
-        spacing: root.compact ? 12 : 8
+        y: strip.y + strip.height + (root.compact ? 30 : 8)
+        width: root.compact ? 300 : card.width - 32
+        height: (root.compact ? card.height - 12 : footer.y - 8) - y
+        spacing: root.compact ? 8 : 8
         interactive: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
         clip: true
-        model: root.turns
+        model: root.compact ? root.heardTurns : root.turns
 
         // Follow new text while at the bottom; stop following once you scroll back.
         property bool follow: true
@@ -280,9 +292,10 @@ Item {
             width: parent.width
             text: row.modelData.text.substring(0, row.shown)
             wrapMode: Text.WordWrap
-            font.pixelSize: row.mine ? 12 : 14
-            font.italic: row.mine
-            color: row.mine ? Color.muted : Color.foreground
+            font.pixelSize: root.compact ? 12 : (row.mine ? 12 : 14)
+            font.italic: !root.compact && row.mine
+            color: root.compact ? Color.foreground : (row.mine ? Color.muted : Color.foreground)
+            opacity: root.compact ? 0.85 : 1
           }
 
           // plain layout: bubbles
@@ -314,12 +327,71 @@ Item {
         }
       }
 
+      // two-panel headers and divider (compact only)
+      Text {
+        visible: root.compact
+        x: list.x; y: strip.y + strip.height + 8
+        text: "Transcrição"
+        color: Color.muted; font.pixelSize: 11; font.bold: true
+      }
+      Text {
+        visible: root.compact
+        x: answerPane.x; y: strip.y + strip.height + 8
+        text: "Resposta"
+        color: Color.accent; font.pixelSize: 11; font.bold: true
+      }
+      Rectangle {
+        visible: root.compact
+        x: list.x + list.width + 13
+        y: list.y - 22
+        width: 1
+        height: card.height - y - 12
+        color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
+      }
+
+      // the latest answer, big enough to read at a glance (compact only)
+      Item {
+        id: answerPane
+        visible: root.compact
+        x: list.x + list.width + 28
+        y: list.y
+        width: card.width - x - 16
+        height: footer.y - y - 8
+        Flickable {
+          id: answerFlick
+          anchors.fill: parent
+          clip: true
+          contentHeight: answerText.implicitHeight
+          boundsBehavior: Flickable.StopAtBounds
+          flickableDirection: Flickable.VerticalFlick
+          Text {
+            id: answerText
+            width: answerFlick.width
+            visible: root.latestAnswer.length > 0
+            text: root.answerHtml(root.latestAnswer)
+            textFormat: Text.StyledText
+            wrapMode: Text.WordWrap
+            font.pixelSize: 16
+            lineHeight: 1.2
+            color: Color.foreground
+          }
+          Text {
+            width: answerFlick.width
+            visible: root.latestAnswer.length === 0
+            text: "Aperte Responder para uma resposta curta, fácil de falar."
+            wrapMode: Text.WordWrap
+            font.pixelSize: 13
+            color: Color.muted
+          }
+        }
+      }
+
       // chips + typed question + model (compact only)
       Item {
         id: footer
         visible: root.compact
-        x: 16
-        width: card.width - 32
+        x: list.x + list.width + 28
+        width: card.width - x - 16
         height: root.compact ? 112 : 0
         y: card.height - height - 12
 

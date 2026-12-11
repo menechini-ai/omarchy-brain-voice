@@ -240,6 +240,25 @@ class RevisaoTests(SessaoBase):
             self.assertIn(item, itens)
 
 
+class RespostaFalavelTests(unittest.TestCase):
+    """O botão Responder e a pergunta digitada pedem uma resposta curta, fácil de falar."""
+
+    FALAS = "Ouvido: Como você lida com um incidente em produção?"
+
+    def test_answer_and_typed_question_ask_for_the_speakable_format(self):
+        for prompt in (sessao.prompt_acao("answer", self.FALAS), sessao.prompt_digitado("e o rollback?", self.FALAS)):
+            self.assertIn("em voz alta", prompt)
+            self.assertIn("**negrito**", prompt)
+            self.assertIn("20 a 45 segundos", prompt)
+
+    def test_the_other_buttons_keep_their_own_format(self):
+        for acao in ("clarify", "recap", "followup"):
+            self.assertNotIn("20 a 45 segundos", sessao.prompt_acao(acao, self.FALAS))
+
+    def test_no_question_still_means_nothing_to_answer(self):
+        self.assertIsNone(sessao.prompt_acao("answer", "Ouvido: bom dia a todos"))
+
+
 class AparenciaTests(SessaoBase):
     def test_evidence_time_has_no_seconds(self):
         self.assertEqual(sessao._item({"texto": "Migrar", "hora": "10:16:47"}), "Migrar (10:16)")
