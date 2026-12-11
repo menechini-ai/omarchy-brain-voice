@@ -62,10 +62,16 @@ def read_values() -> dict:
     return {k: section.get(k, spec[4]) for k, spec in SETTINGS.items()}
 
 
+# Set from the dock (its mode menu), so the panel does not list them. `settings set` still accepts them.
+DOCK_ONLY = frozenset({"session_mode"})
+
+
 def describe() -> dict:
     values = read_values()
     items = []
     for key, (label, help_, kind, extra, default) in SETTINGS.items():
+        if key in DOCK_ONLY:
+            continue
         item = {"key": key, "label": label, "help": help_, "kind": kind, "value": values[key]}
         if kind == "choice":
             item["choices"] = [{"value": v, "label": l} for v, l in extra]

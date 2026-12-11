@@ -16,12 +16,20 @@ In Meet and Interview the AI never speaks. Its answers appear as text in the tra
 ## Choosing a mode
 
 - **Dock menu:** click the arrow in the dock. Choosing a mode saves it, restarts the voice and
-  starts listening. The menu is locked while a session is open (end it first).
-- **Settings card:** `Super + Alt + V` opens the card with a Mode selector, voice engine,
-  speed, silence, idle minutes and model. `omarchy-brain-voice settings get|set|restart|toggle`
+  starts listening. With a session open, picking another mode ends it (the summary is saved) and starts listening in the new mode; picking the current mode does nothing.
+- **Settings card:** `Super + Alt + V` opens the card with voice engine, speed, silence,
+  idle minutes and model. The mode is not there: it is chosen only in the dock.
+  `omarchy-brain-voice settings get|set|restart|toggle`
   does the same from a terminal.
 - `Super + Shift + V` always listens in the mode currently saved; the saved mode returns to
   Normal when the session ends.
+
+## Continuous audio
+
+In Meet and Interview the microphone is cut into short pieces: an utterance ends after 0.8 s of
+silence, or after 20 s even without a pause (a call or a video that never stops talking). Each
+piece appears in the transcript as soon as it is dictated, so the **Responder** button always sees
+recent lines. Outside sessions the normal limits apply (`silence`, 1.6 s by default, and 120 s).
 
 ## What you see
 

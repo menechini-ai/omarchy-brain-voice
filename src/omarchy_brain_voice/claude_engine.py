@@ -34,7 +34,7 @@ import uuid
 import wave
 from pathlib import Path
 
-from . import aula, capabilities, sessao, usage
+from . import aula, capabilities, intents, sessao, usage
 from .config import Config, ENV_FILE, RUNTIME_DIR, STATE_DIR
 from .feedback import Feedback
 from .persona import PERSONA
@@ -53,6 +53,9 @@ BIN_DIR = Path(__file__).resolve().parent.parent.parent / "bin"
 RATE = 16000
 CHUNK_SAMPLES = 512  # Silero VAD frame at 16 kHz (32 ms)
 FRAME = CHUNK_SAMPLES / RATE
+# Meet and Interview: utterances end after a shorter pause and never run past this many seconds.
+SESSION_SILENCE = 0.8
+SESSION_MAX_RECORD = 20.0
 VAD_MODEL = SHARE / "vad/silero_vad.onnx"
 WORK_DIR = STATE_DIR / "claude-cwd"
 MCP_CONFIG = STATE_DIR / "claude-mcp.json"
@@ -221,6 +224,18 @@ class Recorder:
         self.cancelled = threading.Event()
         self._proc: subprocess.Popen | None = None
 
+    def limits(self) -> tuple[float, float]:
+        """(silence that ends an utterance, longest utterance), in seconds.
+
+        Meet and Interview show every heard line in the transcript, and the audio is often continuous
+        (a call, a video) with no pause of the usual length: cut it in short pieces, so the transcript
+        keeps up and the answer button sees recent lines.
+        """
+        silence, longest = self.config.claude_silence, self.config.claude_max_record
+        if sessao.silenciosa():
+            silence, longest = min(silence, SESSION_SILENCE), min(longest, SESSION_MAX_RECORD)
+        return silence, longest
+
     def cancel(self) -> None:
         self.cancelled.set()
         proc = self._proc
@@ -238,6 +253,7 @@ class Recorder:
         self._proc = proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         no_speech = (max(self.config.claude_no_speech, self.config.claude_no_speech_aula)
                      if (aula.ativa() or sessao.ativa()) else self.config.claude_no_speech)
+        silence, longest = self.limits()
         chunk_bytes = CHUNK_SAMPLES * 2
         vad = SileroVAD.load()
         speech_on, speech_off = 0.5, 0.35
@@ -295,13 +311,13 @@ class Recorder:
                                 quiet = 0.0
                             else:
                                 quiet += FRAME
-                        if spoke and quiet >= self.config.claude_silence:
+                        if spoke and quiet >= silence:
                             reason = "ok"
                             break
                         if not spoke and elapsed >= no_speech:
                             reason = "silence"
                             break
-                        if elapsed >= self.config.claude_max_record:
+                        if elapsed >= longest:
                             reason = "ok"
                             break
                         continue
@@ -327,13 +343,13 @@ class Recorder:
                             quiet = 0.0
                         else:
                             quiet += FRAME
-                    if spoke and quiet >= self.config.claude_silence:
+                    if spoke and quiet >= silence:
                         reason = "ok"
                         break
                     if not spoke and elapsed >= no_speech:
                         reason = "silence"
                         break
-                    if elapsed >= self.config.claude_max_record:
+                    if elapsed >= longest:
                         reason = "ok"
                         break
         finally:
@@ -468,6 +484,7 @@ class ClaudeSession:
         self._cc_session = ""
         self._cc_started = False
         self._turn_note = ""
+        self._intents: list[intents.Intent] | None = None  # local shortcuts, loaded on first use
         # api provider: message history.
         self._messages: list[dict] = []
 
@@ -775,6 +792,8 @@ class ClaudeSession:
                 if _matches(text, CONFIRM_WORDS + self.config.confirm_words, allow_negation=False):
                     self._speak(self._confirm())
                     return
+            if not force and self._try_intent(text):
+                return
             self.feedback.state("thinking", text)
             started = time.monotonic()
             web_ok, self._turn_note = False, ""
@@ -812,6 +831,44 @@ class ClaudeSession:
             if self.executor.pending:
                 self.feedback.state("confirm", self.executor.pending.description)
             self._speak(reply)
+
+    def _try_intent(self, text: str) -> bool:
+        """A short exact phrase ("abre o terminal") runs a desktop tool with no model call.
+
+        Skipped during sessions and lessons, with a gated action waiting, and unless the user turned
+        it on. The call goes through the same policy gate as every model tool call.
+        """
+        if (not self.config.intents_enabled or self.executor.pending or sessao.ativa() or aula.ativa()
+                or aula.web_pendente()):
+            return False
+        hit = intents.match(text, self._intent_list())
+        if not hit:
+            return False
+        intent, args = hit
+        self.feedback.state("acting", intent.name)
+        result = self.executor.call(intent.tool, args)
+        if result.ok:
+            reply = intent.reply
+        elif self.executor.pending:
+            self.feedback.state("confirm", self.executor.pending.description)
+            reply = f"Preciso da sua confirmação: {self.executor.pending.description}. Diga confirma ou cancela."
+        else:
+            reply = "Não consegui: " + (result.output or "erro")[:120]
+        self.feedback.log(f"intent  {intent.name} -> {intent.tool} {args!r}: {'ok' if result.ok else 'no'}")
+        if self.config.intents_speak or not result.ok:
+            self._speak(reply)
+        else:
+            self.feedback.notify("OMA", reply)
+            self.feedback.conversation("assistant", reply)
+            self.feedback.state("listening" if self.active else "idle")
+        return True
+
+    def _intent_list(self):
+        if self._intents is None:
+            self._intents, problems = intents.load(self.config)
+            for problem in problems:
+                self.feedback.log(f"intent  ignored: {problem}")
+        return self._intents
 
     def _maybe_parcial(self) -> None:
         """A cada 40 falas, resume o trecho em segundo plano (Haiku, sem ferramentas, no plano do Claude Code)."""
