@@ -16,7 +16,7 @@ In Meet and Interview the AI never speaks. Its answers appear as text in the tra
 ## Choosing a mode
 
 - **Dock menu:** click the arrow in the dock. Choosing a mode saves it, restarts the voice and
-  starts listening. The menu is locked while a session is open (end it first).
+  starts listening. With a session open, picking another mode ends it (the summary is saved) and starts listening in the new mode; picking the current mode does nothing.
 - **Settings card:** `Super + Alt + V` opens the card with a Mode selector, voice engine,
   speed, silence, idle minutes and model. `omarchy-brain-voice settings get|set|restart|toggle`
   does the same from a terminal.

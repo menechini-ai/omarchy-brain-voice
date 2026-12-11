@@ -63,14 +63,19 @@ Item {
   }
 
   function run(args) { runner.exec(args) }
-  // With a session open the mode cannot change: ending it first keeps its summary.
+  // With a session open, changing the mode ends it first (the summary is saved), then listens again.
   readonly property bool modeLocked: sessaoModo !== ""
+  readonly property var modeOfSession: ({ "reuniao": "meet", "entrevista": "interview", "treino": "training" })
   function chooseMode(value) {
-    if (modeLocked) return
     menuOpen = false
+    if (modeLocked && modeOfSession[sessaoModo] === value) return  // already in this mode
     chosenMode = value
+    // `listen end` writes the summary and goes idle; wait for that (up to 90 s) before restarting.
+    const wait = modeLocked
+      ? "omarchy-brain-voice listen end; for i in $(seq 90); do omarchy-brain-voice status --json | grep -q '\"status\": \"idle\"' && break; sleep 1; done; "
+      : ""
     // The mode is read when listening starts: set it, restart the voice and listen again.
-    run(["sh", "-c", "omarchy-brain-voice settings set session_mode " + value
+    run(["sh", "-c", wait + "omarchy-brain-voice settings set session_mode " + value
          + " && omarchy-brain-voice settings restart; sleep 3; omarchy-brain-voice listen start"])
   }
   function stopClicked() {
@@ -164,7 +169,7 @@ Item {
         visible: root.modeLocked
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height - 24
-        text: "Encerre a sessão para trocar"
+        text: "Trocar encerra a sessão"
         color: Color.muted
         font.pixelSize: 11
       }
@@ -178,12 +183,12 @@ Item {
             required property var modelData
             readonly property bool current: modelData.label === root.modeLabel
             width: 172; height: 34; radius: 12
-            opacity: (root.modeLocked && !current) ? 0.35 : 1
+            opacity: 1
             color: current ? Qt.rgba(root.tint.r, root.tint.g, root.tint.b, 0.28)
                            : (hov.containsMouse ? Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.10) : "transparent")
             Text { anchors.verticalCenter: parent.verticalCenter; x: 14; text: parent.modelData.label; color: Color.foreground; font.pixelSize: 13 }
             Text { visible: parent.current; anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 14; text: "\u2022"; color: root.tint; font.pixelSize: 16 }
-            MouseArea { id: hov; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; enabled: !root.modeLocked; onClicked: root.chooseMode(parent.modelData.value) }
+            MouseArea { id: hov; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.chooseMode(parent.modelData.value) }
           }
         }
       }
