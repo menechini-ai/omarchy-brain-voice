@@ -26,6 +26,20 @@ The editable Python install provides `omarchy-brain-voice`; it does
 not install desktop bindings, widgets, or a user service. Use `./install.sh` for that
 integration. Unit tests do not require an API key or a running Omarchy desktop.
 
+## Branches and pull requests (gitflow)
+
+| Branch | Purpose |
+|---|---|
+| `main` | Published, releasable code. Changes arrive only by pull request from `develop` (or `release/*`, `hotfix/*`). |
+| `develop` | Integration branch. Every feature is merged here first. |
+| `feature/<topic>` | One change, branched from `develop`. Use English kebab-case names, for example `feature/session-dock`. `fix/<topic>` is the same for bug fixes. |
+
+Never push directly to `develop` or `main`. Branch from `develop`, push the branch, open a pull
+request into `develop`, and wait for CI (lint, tests, secret scan and privacy check) and for the
+maintainer's approval. The maintainer merges; automated contributors do not merge or approve.
+A release is a pull request from `develop` into `main`. Run gitleaks and
+`python tools/check_public_files.py --history` before pushing.
+
 ## Validate a change
 
 ```sh
