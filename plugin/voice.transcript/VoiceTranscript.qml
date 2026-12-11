@@ -60,6 +60,45 @@ Item {
                                   : statusText
 
   function run(args) { runner.exec(args) }
+
+  // ---- movable panel: drag the top strip; the position is remembered, double click resets it ----
+  readonly property int defaultMargin: 36
+  property int marginRight: defaultMargin
+  property int marginBottom: defaultMargin
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy-brain-voice"
+  function clampPos(r, b) {
+    const sw = win.screen ? win.screen.width : 1920
+    const sh = win.screen ? win.screen.height : 1080
+    // implicit size is known before the window is mapped; width/height can still be 0 then
+    return [Math.max(0, Math.min(Math.max(0, sw - win.implicitWidth), Math.round(r))),
+            Math.max(0, Math.min(Math.max(0, sh - win.implicitHeight), Math.round(b)))]
+  }
+  // Keep the panel on screen when its size or the screen changes (layout switch, hide, new monitor).
+  function reclamp() {
+    const c = clampPos(marginRight, marginBottom)
+    if (c[0] !== marginRight) marginRight = c[0]
+    if (c[1] !== marginBottom) marginBottom = c[1]
+  }
+  function savePos() {
+    runner.exec(["sh", "-c", 'mkdir -p "$3" && printf "%s %s\\n" "$1" "$2" > "$3/panel-pos"',
+                 "sh", String(marginRight), String(marginBottom), stateDir])
+  }
+  function resetPos() {
+    marginRight = defaultMargin
+    marginBottom = defaultMargin
+    runner.exec(["sh", "-c", 'rm -f "$1/panel-pos"', "sh", stateDir])
+  }
+  FileView {
+    path: root.stateDir + "/panel-pos"
+    onLoaded: {
+      const m = text().trim().match(/^(-?\d+) (-?\d+)$/)
+      if (!m) return
+      const c = root.clampPos(Number(m[1]), Number(m[2]))
+      root.marginRight = c[0]
+      root.marginBottom = c[1]
+      root.reclamp()
+    }
+  }
   function ask(text) {
     const t = (text || "").trim()
     if (t !== "") run(["omarchy-brain-voice", "listen", "ask", t])
@@ -130,8 +169,11 @@ Item {
     readonly property int pillH: root.compact ? 40 : 0
     readonly property int cardH: root.compact ? 450 : 420
     visible: root.awake
+    onImplicitWidthChanged: root.reclamp()
+    onImplicitHeightChanged: root.reclamp()
+    onScreenChanged: root.reclamp()
     anchors { bottom: true; right: true }
-    margins { bottom: 36; right: 36 }
+    margins { bottom: root.marginBottom; right: root.marginRight }
     implicitWidth: root.compact ? 900 : 440
     implicitHeight: pillH + (root.hidden && root.compact ? 0 : cardH + (root.compact ? 8 : 0))
     color: "transparent"
@@ -231,6 +273,23 @@ Item {
           text: root.modeText
           color: Color.muted
           font.pixelSize: 11
+        }
+        MouseArea {  // drag the panel by this strip; double click puts it back in the corner
+          id: dragArea
+          anchors.fill: parent
+          acceptedButtons: Qt.LeftButton
+          cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+          property real px: 0
+          property real py: 0
+          onPressed: (m) => { px = m.x; py = m.y }
+          onPositionChanged: (m) => {
+            if (!pressed) return
+            const c = root.clampPos(root.marginRight - (m.x - px), root.marginBottom - (m.y - py))
+            root.marginRight = c[0]
+            root.marginBottom = c[1]
+          }
+          onReleased: root.savePos()
+          onDoubleClicked: root.resetPos()
         }
       }
 
