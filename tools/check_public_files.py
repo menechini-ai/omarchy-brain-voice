@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publication guard. Reports locations/rules, never matched content or secrets."""
 import argparse
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -18,6 +19,10 @@ RULES = {
     'API key assignment': r'(?m)^\s*(?:export\s+)?(?:ANTHROPIC|OPENAI|GEMINI|GROQ)_API_KEY\s*=\s*[\x22\x27]?[A-Za-z0-9_-]{16,}',
     'personal email address': r'\b[A-Za-z0-9._%+-]+@(?:gmail|hotmail|outlook|yahoo|icloud|protonmail)\.com\b',
 }
+# Identity the owner chose to publish: PUBLIC_ALLOW_EMAILS="a@x.com,b@y.com" (set in CI, never a default).
+ALLOW_EMAILS = {e.strip().lower() for e in os.environ.get('PUBLIC_ALLOW_EMAILS', '').split(',') if e.strip()}
+# Fake credentials kept on purpose as test data: path -> rules that are expected there.
+ALLOWED_FIXTURES = {'evals/cases.json': {'OpenAI token'}}
 PRIVATE_NAMES = {'HANDOFF.md', 'bridge-mockup.html', 'omarchy-brain-voice.html'}
 PRIVATE_SUFFIXES = {'.jsonl', '.sqlite', '.sqlite3', '.db', '.log', '.pem', '.key', '.p12', '.pfx'}
 
@@ -58,6 +63,10 @@ def scan(name, data, findings):
             findings.add((name, content.count('\n', 0, pos) + 1, 'private deny-list term'))
     for rule, pattern in RULES.items():
         for match in re.finditer(pattern, content):
+            if rule == 'personal email address' and match.group(0).lower() in ALLOW_EMAILS:
+                continue
+            if rule in ALLOWED_FIXTURES.get(name, ()):
+                continue
             findings.add((name, content.count('\n', 0, match.start()) + 1, rule))
 
 
@@ -69,7 +78,8 @@ def scan_history(revision, findings):
         # Scan messages too; file-only scanning misses secrets in commit messages.
         scan('commit/' + commit[:12], metadata, findings)
         emails = git('show', '-s', '--format=%ae%n%ce', commit).decode().splitlines()
-        if any(email != 'noreply@github.com' and not email.endswith('@users.noreply.github.com')
+        if any(email.lower() not in ALLOW_EMAILS and email != 'noreply@github.com'
+               and not email.endswith('@users.noreply.github.com')
                for email in emails):
             findings.add(('commit/' + commit[:12], 0, 'non-private commit email'))
         for entry in git('ls-tree', '-rz', commit).split(b'\0'):

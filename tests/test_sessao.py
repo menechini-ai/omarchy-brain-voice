@@ -338,6 +338,7 @@ class TurnoTravadoTests(SessaoBase):
              mock.patch.object(ce.usage, "record", return_value=usage_turn), \
              mock.patch.object(ce.ClaudeSession, "_write_mcp_config", return_value=self.tmp / "mcp.json"), \
              mock.patch.object(ce.ClaudeSession, "_system_prompt", return_value="sys"), \
+             mock.patch.object(ce.ClaudeSession, "_memory_on", return_value=True), \
              mock.patch.object(ce, "_vault_skills", return_value=["study-brain"]), \
              mock.patch.object(ce.capabilities, "live_state", return_value=""):
             sess._claude_code_turn(texto, web_ok=True)

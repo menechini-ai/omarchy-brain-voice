@@ -75,6 +75,28 @@ class PublicationTests(unittest.TestCase):
         self.assertNotIn(email, result.stdout)
         self.assertNotIn(token, result.stdout)
 
+    def test_owner_identity_can_be_allowed_explicitly_but_nothing_else(self):
+        self.write('README.md', 'Public')
+        email = 'example' + '@' + 'gmail.com'
+        self.env['GIT_AUTHOR_EMAIL'] = self.env['GIT_COMMITTER_EMAIL'] = email
+        self.git('commit', '-qm', 'Initial')
+        self.assertEqual(self.scan('--history').returncode, 1)  # not allowed by default
+        self.env['PUBLIC_ALLOW_EMAILS'] = email
+        self.assertEqual(self.scan('--history').returncode, 0)
+        self.write('notes.md', 'contact: other' + '@' + 'gmail.com')  # another personal address still blocks
+        self.git('commit', '-qm', 'More')
+        self.assertEqual(self.scan('--history').returncode, 1)
+
+    def test_known_fake_token_fixture_is_allowed_only_in_its_file(self):
+        token = 'sk-' + 'C' * 45
+        self.write('evals/cases.json', '{"a": "' + token + '"}')
+        self.write('docs/other.md', token)
+        self.git('commit', '-qm', 'Initial')
+        result = self.scan()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('docs/other.md', result.stdout)
+        self.assertNotIn('evals/cases.json', result.stdout)
+
     def test_clean_history_passes(self):
         self.write('README.md', 'Public documentation')
         self.git('commit', '-qm', 'Initial')

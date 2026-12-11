@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -224,7 +225,17 @@ class TaskTests(unittest.TestCase):
         self.assertNotIn("--scope", command)
 
 
-@unittest.skipUnless(shutil.which("bwrap"), "bubblewrap not installed")
+def _bwrap_usable() -> bool:
+    """bwrap may be installed yet unable to create namespaces (CI runners, containers): then these tests cannot run."""
+    if not shutil.which("bwrap"):
+        return False
+    try:
+        return subprocess.run(["bwrap", "--ro-bind", "/", "/", "true"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+@unittest.skipUnless(_bwrap_usable(), "bubblewrap not installed or not usable here")
 class SandboxTests(unittest.TestCase):
     setUp = TaskTests.setUp
     submit = TaskTests.submit
