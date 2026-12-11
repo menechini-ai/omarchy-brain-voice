@@ -48,7 +48,7 @@ Save the submission as `request.json` for the CLI:
 ```json
 {
   "request_key": "queue-simulation-01",
-  "provider": "responses",
+  "provider": "codex",
   "network": false,
   "goal": "Compare FIFO and shortest-job-first scheduling on a seeded synthetic workload. Save readable code, raw results and a short report.",
   "criteria": [

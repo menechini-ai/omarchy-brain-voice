@@ -28,15 +28,32 @@ In Meet and Interview the AI never speaks. Its answers appear as text in the tra
 - **Dock** (bottom centre, whenever listening is on): brain mark, arrow (mode menu), level bars
   that follow your voice and hers, and a stop square. In Meet and Interview the square asks
   twice ("Encerrar?") and then writes the summary; in Normal and Training it just stops.
-- **Transcript card** (Meet and Interview): the heard question in italics, the answer below,
-  scrollable. Chips: **Responder**, **Esclarecer**, **Recap**, **Pergunta de retorno**. A field
-  lets you type a question. The top pill has **Esconder** and, during the inactivity warning,
-  **Continuar**.
+- **Two panels** (Meet and Interview): **Transcrição** on the left lists only what was heard and
+  follows new lines; **Resposta** on the right shows only the latest answer, in larger text with
+  the key words in bold. Under the answer: the chips **Responder**, **Esclarecer**, **Recap**,
+  **Pergunta de retorno** and a field to type a question. The top pill has **Esconder** and,
+  during the inactivity warning, **Continuar**. Training and Normal keep the single-column card.
+- **Moving the panel:** drag it by the top strip (the line with the mode name). The position is
+  saved in `~/.local/state/omarchy-brain-voice/panel-pos` and restored next time; double click
+  the strip to put it back in the corner. The panel never leaves the screen. The dock is fixed.
 - **Settings card:** `Super + Alt + V`.
+
+![Interview mode: transcript on the left, answer on the right](images/interview-panels.png)
+
+![The dock, and its mode menu](images/dock.png) ![The dock mode menu](images/dock-menu.png)
 
 `Super + Alt + R` is the Responder shortcut. Every button sends the AI the last 8 heard lines
 as context. **Responder** is skipped (no model call, no cost) when those lines contain no
 question.
+
+## Short, speakable answers
+
+**Responder** and a typed question ask for an answer you can say out loud: the direct answer in
+one or two sentences, then at most three short bullets, key words in **bold**, sentences of about
+15 words or less, no opener such as "Claro", no code block unless the question asks for code, and
+roughly 20 to 45 seconds of speech, in the language of the question. **Esclarecer**, **Recap** and
+**Pergunta de retorno** keep their own formats. The format lives in `FORMATO_FALAVEL` in
+`src/omarchy_brain_voice/sessao.py`.
 
 ## Ending a session
 
