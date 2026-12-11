@@ -21,6 +21,7 @@ from collections.abc import Callable
 import json
 import math
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -55,7 +56,7 @@ CHUNK_SAMPLES = 512  # Silero VAD frame at 16 kHz (32 ms)
 FRAME = CHUNK_SAMPLES / RATE
 # Meet and Interview: utterances end after a shorter pause and never run past this many seconds.
 SESSION_SILENCE = 0.8
-SESSION_MAX_RECORD = 20.0
+SESSION_MAX_RECORD = 10.0
 VAD_MODEL = SHARE / "vad/silero_vad.onnx"
 WORK_DIR = STATE_DIR / "claude-cwd"
 MCP_CONFIG = STATE_DIR / "claude-mcp.json"
@@ -478,6 +479,10 @@ class ClaudeSession:
         self._stop = threading.Event()
         self._turn_lock = threading.Lock()
         self._loop_thread: threading.Thread | None = None
+        # Meet/Interview: dictation runs beside the recording, in order, so no audio is lost while a piece is transcribed.
+        self._stt_queue: queue.Queue[Path] = queue.Queue()
+        self._stt_thread: threading.Thread | None = None
+        self._stt_seq = 0
         self._recorder: Recorder | None = None
         self._user_quit = False
         # claude-code provider: one Claude Code session kept across turns.
@@ -683,6 +688,9 @@ class ClaudeSession:
             if outcome == "silence":
                 continue  # nobody spoke: keep listening
             self._continuar()
+            if sessao.silenciosa():
+                self._enqueue_stt(wav)
+                continue  # record the next piece right away
             self.feedback.state("thinking")
             try:
                 text = transcribe(self.config, wav)
@@ -702,6 +710,37 @@ class ClaudeSession:
                 self.active = False
         if not self.active:
             self.feedback.state("idle")
+
+    def _enqueue_stt(self, wav: Path) -> None:
+        """Hand a recorded piece to the dictation worker and free the path for the next recording."""
+        self._stt_seq += 1
+        piece = wav.with_name(f"piece-{self._stt_seq % 1000}.wav")
+        os.replace(wav, piece)
+        if self._stt_queue.qsize() >= 3:
+            self.feedback.log(f"stt     {self._stt_queue.qsize() + 1} pieces waiting for dictation")
+        if self._stt_thread is None or not self._stt_thread.is_alive():
+            self._stt_thread = threading.Thread(target=self._stt_worker, daemon=True)
+            self._stt_thread.start()
+        self._stt_queue.put(piece)
+
+    def _stt_worker(self) -> None:
+        """Dictates the queued pieces one at a time, in recording order, and handles each text."""
+        while True:
+            piece = self._stt_queue.get()
+            try:
+                text = transcribe(self.config, piece)
+            except (ClaudeUnavailable, subprocess.SubprocessError, OSError) as exc:
+                self.feedback.log(f"error   dictation: {exc}")
+                continue
+            finally:
+                piece.unlink(missing_ok=True)
+            if not text.strip() or _non_latin(text):
+                self.feedback.log(f"drop    dictation noise: {text!r}")
+                continue
+            try:
+                self._handle(text)
+            except Exception as exc:  # one bad piece must not stop the transcript
+                self.feedback.log(f"error   piece: {type(exc).__name__}: {exc}")
 
     def _mostrar_em_aberto(self, modo: str) -> None:
         """Itens ainda abertos das últimas notas da mesma pasta, no painel (leitura simples, sem IA)."""

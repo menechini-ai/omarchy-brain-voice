@@ -407,10 +407,76 @@ class RecorderLimitsTests(unittest.TestCase):
             return recorder.limits()
 
     def test_silent_sessions_cut_utterances_short(self):
-        self.assertEqual(self.limits(True), (0.8, 20.0))
+        self.assertEqual(self.limits(True), (0.8, 10.0))
 
     def test_normal_use_keeps_the_configured_limits(self):
         self.assertEqual(self.limits(False), (1.6, 120.0))
 
     def test_a_shorter_user_setting_is_never_lengthened(self):
         self.assertEqual(self.limits(True, claude_silence=0.5, claude_max_record=10.0), (0.5, 10.0))
+
+
+class SttWorkerTests(unittest.TestCase):
+    """Pieces are dictated in order, beside the recording, and a bad piece does not stop the transcript."""
+
+    def engine(self):
+        import queue
+        from omarchy_brain_voice import claude_engine
+        from omarchy_brain_voice.config import Config
+        engine = object.__new__(claude_engine.ClaudeSession)
+        engine.config = Config()
+        engine.feedback = mock.Mock()
+        engine._stt_queue = queue.Queue()
+        engine._stt_thread = None
+        engine._stt_seq = 0
+        return engine
+
+    def test_enqueue_frees_the_recording_path_and_keeps_order(self):
+        engine = self.engine()
+        with tempfile.TemporaryDirectory() as tmp:
+            names = []
+            for _ in range(3):
+                wav = Path(tmp) / "request.wav"
+                wav.write_bytes(b"x")
+                with mock.patch("threading.Thread.start", lambda self: None):
+                    engine._enqueue_stt(wav)
+                self.assertFalse(wav.exists())
+            while not engine._stt_queue.empty():
+                names.append(engine._stt_queue.get().name)
+        self.assertEqual(names, ["piece-1.wav", "piece-2.wav", "piece-3.wav"])
+
+    def test_worker_handles_texts_in_order_and_survives_errors_and_noise(self):
+        from omarchy_brain_voice import claude_engine
+        engine = self.engine()
+        handled = []
+        engine._handle = handled.append
+        script = iter(["primeira", RuntimeError("x"), "", "terceira"])
+
+        def fake(config, path):
+            value = next(script)
+            if isinstance(value, Exception):
+                raise claude_engine.ClaudeUnavailable("falhou")
+            return value
+
+        class Stop(Exception):
+            pass
+
+        calls = {"n": 0}
+        real_get = engine._stt_queue.get
+
+        def get():
+            calls["n"] += 1
+            if calls["n"] > 4:
+                raise Stop
+            return real_get()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for index in range(4):
+                piece = Path(tmp) / f"p{index}.wav"
+                piece.write_bytes(b"x")
+                engine._stt_queue.put(piece)
+            engine._stt_queue.get = get
+            with mock.patch.object(claude_engine, "transcribe", fake):
+                with self.assertRaises(Stop):
+                    engine._stt_worker()
+        self.assertEqual(handled, ["primeira", "terceira"])

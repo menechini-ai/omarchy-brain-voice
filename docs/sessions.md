@@ -27,8 +27,8 @@ In Meet and Interview the AI never speaks. Its answers appear as text in the tra
 ## Continuous audio
 
 In Meet and Interview the microphone is cut into short pieces: an utterance ends after 0.8 s of
-silence, or after 20 s even without a pause (a call or a video that never stops talking). Each
-piece appears in the transcript as soon as it is dictated, so the **Responder** button always sees
+silence, or after 10 s even without a pause (a call or a video that never stops talking). Each
+piece is dictated beside the recording (in order, no audio lost while it is processed) and appears in the transcript as soon as it is ready, so the **Responder** button always sees
 recent lines. Outside sessions the normal limits apply (`silence`, 1.6 s by default, and 120 s).
 
 ## What you see
