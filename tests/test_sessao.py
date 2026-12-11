@@ -394,3 +394,23 @@ class TurnoTravadoTests(SessaoBase):
             self.assertIn("--disable-slash-commands", cmd, modo)
             denied = values("--disallowedTools")
             self.assertTrue(any(d.startswith("mcp__omarchy__") and "sessao" not in d for d in denied), modo)
+
+
+class RecorderLimitsTests(unittest.TestCase):
+    """Continuous audio (a call, a video) must reach the transcript in short pieces during a session."""
+
+    def limits(self, silent, **config):
+        from omarchy_brain_voice import claude_engine
+        from omarchy_brain_voice.config import Config
+        recorder = claude_engine.Recorder(Config(**config), mock.Mock(), Path("x.wav"))
+        with mock.patch.object(claude_engine.sessao, "silenciosa", return_value=silent):
+            return recorder.limits()
+
+    def test_silent_sessions_cut_utterances_short(self):
+        self.assertEqual(self.limits(True), (0.8, 20.0))
+
+    def test_normal_use_keeps_the_configured_limits(self):
+        self.assertEqual(self.limits(False), (1.6, 120.0))
+
+    def test_a_shorter_user_setting_is_never_lengthened(self):
+        self.assertEqual(self.limits(True, claude_silence=0.5, claude_max_record=10.0), (0.5, 10.0))

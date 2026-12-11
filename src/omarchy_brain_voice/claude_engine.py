@@ -53,6 +53,9 @@ BIN_DIR = Path(__file__).resolve().parent.parent.parent / "bin"
 RATE = 16000
 CHUNK_SAMPLES = 512  # Silero VAD frame at 16 kHz (32 ms)
 FRAME = CHUNK_SAMPLES / RATE
+# Meet and Interview: utterances end after a shorter pause and never run past this many seconds.
+SESSION_SILENCE = 0.8
+SESSION_MAX_RECORD = 20.0
 VAD_MODEL = SHARE / "vad/silero_vad.onnx"
 WORK_DIR = STATE_DIR / "claude-cwd"
 MCP_CONFIG = STATE_DIR / "claude-mcp.json"
@@ -221,6 +224,18 @@ class Recorder:
         self.cancelled = threading.Event()
         self._proc: subprocess.Popen | None = None
 
+    def limits(self) -> tuple[float, float]:
+        """(silence that ends an utterance, longest utterance), in seconds.
+
+        Meet and Interview show every heard line in the transcript, and the audio is often continuous
+        (a call, a video) with no pause of the usual length: cut it in short pieces, so the transcript
+        keeps up and the answer button sees recent lines.
+        """
+        silence, longest = self.config.claude_silence, self.config.claude_max_record
+        if sessao.silenciosa():
+            silence, longest = min(silence, SESSION_SILENCE), min(longest, SESSION_MAX_RECORD)
+        return silence, longest
+
     def cancel(self) -> None:
         self.cancelled.set()
         proc = self._proc
@@ -238,6 +253,7 @@ class Recorder:
         self._proc = proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         no_speech = (max(self.config.claude_no_speech, self.config.claude_no_speech_aula)
                      if (aula.ativa() or sessao.ativa()) else self.config.claude_no_speech)
+        silence, longest = self.limits()
         chunk_bytes = CHUNK_SAMPLES * 2
         vad = SileroVAD.load()
         speech_on, speech_off = 0.5, 0.35
@@ -295,13 +311,13 @@ class Recorder:
                                 quiet = 0.0
                             else:
                                 quiet += FRAME
-                        if spoke and quiet >= self.config.claude_silence:
+                        if spoke and quiet >= silence:
                             reason = "ok"
                             break
                         if not spoke and elapsed >= no_speech:
                             reason = "silence"
                             break
-                        if elapsed >= self.config.claude_max_record:
+                        if elapsed >= longest:
                             reason = "ok"
                             break
                         continue
@@ -327,13 +343,13 @@ class Recorder:
                             quiet = 0.0
                         else:
                             quiet += FRAME
-                    if spoke and quiet >= self.config.claude_silence:
+                    if spoke and quiet >= silence:
                         reason = "ok"
                         break
                     if not spoke and elapsed >= no_speech:
                         reason = "silence"
                         break
-                    if elapsed >= self.config.claude_max_record:
+                    if elapsed >= longest:
                         reason = "ok"
                         break
         finally:
