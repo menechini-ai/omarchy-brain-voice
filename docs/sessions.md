@@ -24,6 +24,13 @@ In Meet and Interview the AI never speaks. Its answers appear as text in the tra
 - `Super + Shift + V` always listens in the mode currently saved; the saved mode returns to
   Normal when the session ends.
 
+## Continuous audio
+
+In Meet and Interview the microphone is cut into short pieces: an utterance ends after 0.8 s of
+silence, or after 20 s even without a pause (a call or a video that never stops talking). Each
+piece appears in the transcript as soon as it is dictated, so the **Responder** button always sees
+recent lines. Outside sessions the normal limits apply (`silence`, 1.6 s by default, and 120 s).
+
 ## What you see
 
 - **Dock** (bottom centre, whenever listening is on): brain mark, arrow (mode menu), level bars
