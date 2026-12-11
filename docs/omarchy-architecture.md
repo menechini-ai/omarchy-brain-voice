@@ -4,7 +4,7 @@ OMA discovers the installed machine on demand through `omarchy_help`, implemente
 in [`discovery.py`](../src/omarchy_brain_voice/discovery.py) and
 [`capabilities.py`](../src/omarchy_brain_voice/capabilities.py). The same
 map is available locally through `bin/omarchy-brain-voice map`, without opening an
-OpenAI session or making an API request. The common desktop actions stay in the
+voice session or making an API request. The common desktop actions stay in the
 voice prompt; the full inventories are retrieved only when needed.
 
 ## How the desktop fits together
@@ -18,7 +18,7 @@ voice prompt; the full inventories are retrieved only when needed.
 | User configuration | Overrides loaded after packaged defaults | `configuration` gives paths, ownership and reload behavior; this topic does not read file contents |
 | Applications | Desktop entries and additional launch actions | `applications` finds desktop IDs and actions such as new windows, respecting user overrides and XDG search paths |
 | Automation | Event hooks, startup commands, shell plugins | `hooks` inventories event directories and scripts; `configuration` locates startup and plugin files |
-| OMA | Voice/typed requests translated into local tool calls | Realtime or Live backend -> shared executor -> existing execution policy -> desktop interfaces |
+| OMA | Voice/typed requests translated into local tool calls | Claude engine -> shared executor -> existing execution policy -> desktop interfaces |
 
 This map targets Omarchy's Lua-based Hyprland and Quickshell layout. Older or
 custom installations can have different paths and unavailable discovery topics.

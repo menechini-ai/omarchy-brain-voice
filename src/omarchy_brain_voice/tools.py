@@ -34,7 +34,7 @@ QUERY_KINDS = {
     "devices", "layers", "binds", "animations", "version",
 }
 
-# Read-only tools still run under --dry-run so the planner can see the desktop.
+# Read-only tools still run under --dry-run so the model can see the desktop.
 READ_ONLY_TOOLS = {"hypr_query", "read_screen", "omarchy_help", "system_query",
                    "read_terminal", "list_terminals", "task_list", "task_status", "task_read"}
 

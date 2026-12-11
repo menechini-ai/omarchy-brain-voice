@@ -35,7 +35,7 @@ pacman_install() {
 }
 
 bold "omarchy-brain-voice installer"
-echo "Voice control for Omarchy: Claude engine by default, OpenAI Live or Realtime optional."
+echo "Voice control for Omarchy with the Claude engine."
 echo
 
 # --- sanity ----------------------------------------------------------------
@@ -72,7 +72,8 @@ if [[ ! -f "$ENVFILE" ]]; then
   cat > "$ENVFILE" <<'EOF'
 # Keys for the systemd user service and for `omarchy-brain-voice` run from a
 # terminal. chmod 600. A key exported in your shell does not reach systemd.
-# OPENAI_API_KEY=sk-...
+# Only the optional `responses` task provider reads a key from here (OPENAI_API_KEY).
+# The Claude voice engine needs no key.
 EOF
   chmod 600 "$ENVFILE"
   echo "   wrote $ENVFILE (mode 600)"
@@ -86,22 +87,18 @@ case ":$PATH:" in
   *) warn "$BINDIR is not on your PATH — add it, or the keybindings will not work." ;;
 esac
 
-# --- realtime --------------------------------------------------------------
-# With engine = "claude" in the config, nothing here needs OpenAI.
-USES_CLAUDE=0
-grep -qE '^engine *= *"claude"' "$CONFIGDIR/config.toml" 2>/dev/null && USES_CLAUDE=1
-
-if [[ $USES_CLAUDE == 1 ]]; then
-  echo
-  step "Engine"
-  echo "   engine = claude: no OpenAI key or realtime package needed"
-  # Skills do cofre para o agente de voz: um plugin só com links para ~/.claude/skills (uma fonte só).
-  SKILLS_PLUGIN="$PREFIX/skills-plugin"
-  mkdir -p "$SKILLS_PLUGIN/.claude-plugin" "$SKILLS_PLUGIN/skills"
-  printf '%s\n' '{"name": "brain-skills", "version": "1.0.0", "description": "Brain skills for the voice agent"}' \
-    > "$SKILLS_PLUGIN/.claude-plugin/plugin.json"
-  # A lista vem de [claude].skills no config.toml; sem a chave, valem as quatro skills do cofre.
-  SKILLS_LIST=$(python3 - "$CONFIGDIR/config.toml" <<'PY' 2>/dev/null || true
+# --- engine ----------------------------------------------------------------
+# The Claude engine is the only voice engine; it needs no API key.
+echo
+step "Engine"
+echo "   engine = claude: no API key needed"
+# Skills do cofre para o agente de voz: um plugin só com links para ~/.claude/skills (uma fonte só).
+SKILLS_PLUGIN="$PREFIX/skills-plugin"
+mkdir -p "$SKILLS_PLUGIN/.claude-plugin" "$SKILLS_PLUGIN/skills"
+printf '%s\n' '{"name": "brain-skills", "version": "1.0.0", "description": "Brain skills for the voice agent"}' \
+  > "$SKILLS_PLUGIN/.claude-plugin/plugin.json"
+# A lista vem de [claude].skills no config.toml; sem a chave, valem as quatro skills do cofre.
+SKILLS_LIST=$(python3 - "$CONFIGDIR/config.toml" <<'PY' 2>/dev/null || true
 import sys, tomllib
 try:
     cfg = tomllib.load(open(sys.argv[1], "rb"))
@@ -110,37 +107,15 @@ except (OSError, ValueError):
 print(*cfg.get("claude", {}).get("skills", ["study-brain", "project-brain", "idea-brain", "article-brain"]))
 PY
 )
-  [[ -n "$SKILLS_LIST" ]] || SKILLS_LIST="study-brain project-brain idea-brain article-brain"
-  for skill in $SKILLS_LIST; do
-    if [[ -f "$HOME/.claude/skills/$skill/SKILL.md" ]]; then
-      ln -sfn "$HOME/.claude/skills/$skill" "$SKILLS_PLUGIN/skills/$skill"
-    else
-      warn "skill $skill not found in ~/.claude/skills (the voice agent will not have it)"
-    fi
-  done
-  echo "   vault skills for the voice agent: $SKILLS_PLUGIN"
-else
-  echo
-  step "OpenAI Realtime"
-  if python3 -c "import websockets" 2>/dev/null; then
-    echo "   python-websockets already installed"
-  elif ask "install python-websockets with pacman?"; then
-    pacman_install python-websockets \
-      || warn "not installed — the daemon cannot connect without it"
+[[ -n "$SKILLS_LIST" ]] || SKILLS_LIST="study-brain project-brain idea-brain article-brain"
+for skill in $SKILLS_LIST; do
+  if [[ -f "$HOME/.claude/skills/$skill/SKILL.md" ]]; then
+    ln -sfn "$HOME/.claude/skills/$skill" "$SKILLS_PLUGIN/skills/$skill"
   else
-    warn "skipped — the daemon cannot connect without it"
+    warn "skill $skill not found in ~/.claude/skills (the voice agent will not have it)"
   fi
-
-  if grep -q "^OPENAI_API_KEY=.\+" "$ENVFILE" 2>/dev/null || [[ -n "${OPENAI_API_KEY:-}" ]]; then
-    echo "   OPENAI_API_KEY is set"
-  else
-    warn "OPENAI_API_KEY is not set. Put it in $ENVFILE as"
-    warn "OPENAI_API_KEY=sk-... — a key exported in your shell does not reach"
-    warn "the systemd user service."
-  fi
-  warn "while listening is on, room audio streams continuously to OpenAI."
-  warn "Toggling off stops the recorder, so nothing is captured while muted."
-fi
+done
+echo "   vault skills for the voice agent: $SKILLS_PLUGIN"
 
 # --- desktop integration ---------------------------------------------------
 echo
@@ -252,7 +227,6 @@ fi
 
 echo
 bold "next"
-[[ $USES_CLAUDE == 1 ]] || echo "   edit $ENVFILE                put OPENAI_API_KEY=sk-... in it"
 echo "   omarchy-brain-voice doctor              check every moving part"
 echo "   omarchy-brain-voice --dry-run say \"...\"  try a command without a microphone"
 echo "   systemctl --user start omarchy-brain-voice"

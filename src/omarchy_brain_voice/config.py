@@ -125,12 +125,18 @@ DEFAULT_DENY = [
 # user learns why the setting stopped having an effect rather than wondering.
 RETIRED_KEYS = {
     "mode": "listening is toggle-only now; there is no always-on mode",
+    "planner_model": "the OpenAI planner and the typed `say` command were removed; use the claude engine",
+    "[live]": "the OpenAI Live engine was removed; this project only has the claude engine",
+    "[realtime]": "the OpenAI Realtime engine was removed; this project only has the claude engine",
+    "[network]": "the websocket ping monitor belonged to the removed OpenAI engines",
 }
+# Whole sections that no longer exist: skipped when loading, reported once as retired.
+RETIRED_SECTIONS = {"live", "realtime", "network"}
 
 
 # Sections whose keys are namespaced rather than flattened, because the plain
 # names are already taken by another section.
-PREFIXED_SECTIONS = {"realtime", "live", "tasks", "network", "claude"}
+PREFIXED_SECTIONS = {"tasks", "claude"}
 
 # List-valued policy keys union with the built-in lists unless the matching
 # `*_replace` flag is set. Unknown keys are kept so doctor can report typos.
@@ -143,7 +149,6 @@ LIST_UNION_KEYS = {
 @dataclass
 class Config:
     # --- openai ------------------------------------------------------------
-    planner_model: str = "gpt-4.1"
     api_key_env: str = "OPENAI_API_KEY"
     # Tool rounds allowed on one spoken instruction before the assistant has to
     # be asked again. A goal worked properly is a loop — act, wait, look, act —
@@ -151,8 +156,8 @@ class Config:
     # had to say "carry on". Each round costs a turn against the per-minute
     # token budget, which is why this is 12 and not 30.
     max_turns: int = 12
-    # Keep Realtime available while the Live transport is evaluated.
-    engine: str = "realtime"  # realtime | live | claude
+    # The only voice engine.
+    engine: str = "claude"
 
     # --- claude engine ------------------------------------------------------
     # Voz local (Superwhisper -> Claude -> Kokoro), sem a API de áudio da OpenAI.
@@ -188,34 +193,13 @@ class Config:
     claude_session_mode: str = "off"       # off | interview | meet | training (abre a sessão ao ligar a escuta)
     claude_continuous: bool = True         # volta a ouvir depois de responder, até desligar
 
-    network_enabled: bool = True
-    network_interval_seconds: float = 20.0
-    network_timeout_seconds: float = 5.0
 
-    # --- live --------------------------------------------------------------
-    live_model: str = "gpt-live-1"
-    live_voice: str = "marin"
-    live_backend_model: str = "gpt-5.6-terra"
-    live_sample_rate: int = 24000
-    live_max_output_tokens: int = 2048
-    live_reasoning_effort: str = "low"
-    # Priority processing costs more; keep it an explicit deployment choice.
-    live_service_tier: str = "default"
-    live_max_parallel_tools: int = 4
-    live_browser_enabled: bool = True
-    live_browser_max_turns: int = 8
-    live_browser_timeout_seconds: float = 90.0
-    live_browser_max_output_tokens: int = 1024
-    live_playback_buffer_ms: int = 120
     # Personal sources used by "my news"; empty means ask rather than invent.
     news_sources: list[str] = field(default_factory=list)
-    # A connected Live session is billed by time, including silence.
-    live_max_session_seconds: float = 1800.0
-    live_typed_idle_seconds: float = 15.0
 
     # Durable, isolated work. These budgets are independent of voice sessions.
     tasks_enabled: bool = True
-    tasks_provider: str = "responses"
+    tasks_provider: str = "codex"  # responses calls the OpenAI API per token; choose it explicitly
     tasks_model: str = "gpt-6-astra"
     tasks_root: str = ""  # default: STATE_DIR / tasks
     tasks_max_active: int = 1
@@ -241,20 +225,6 @@ class Config:
     # echo-cancel module — then you get to interrupt her mid-sentence, which is
     # the thing this costs.
     barge_in: bool = False
-
-    # --- realtime ----------------------------------------------------------
-    # These live under [realtime] in the config file; the loader prefixes that
-    # section's keys, because `model` already means the planner model.
-    realtime_model: str = "gpt-realtime-2.1"
-    realtime_voice: str = "marin"
-    realtime_turn_detection: str = "semantic_vad"
-    realtime_sample_rate: int = 24000
-    # Transcribes YOUR audio back to us. Off by default upstream, so without it
-    # the log records what the assistant said and nothing about what was asked —
-    # which makes a misheard command impossible to tell from a bad decision.
-    # Empty string disables it. Shape verified against the live API:
-    # session.audio.input.transcription = {"model": ...}
-    realtime_transcribe_model: str = "gpt-4o-mini-transcribe"
 
     # --- hands -------------------------------------------------------------
     allow_shell: bool = False
@@ -285,7 +255,9 @@ def load(path: Path | None = None, **overrides) -> Config:
         with path.open("rb") as fh:
             raw = tomllib.load(fh)
         for key, value in raw.items():
-            if isinstance(value, dict):
+            if key in RETIRED_SECTIONS and isinstance(value, dict):
+                data[f"[{key}]"] = True  # remembered only so doctor can explain it
+            elif isinstance(value, dict):
                 prefix = f"{key}_" if key in PREFIXED_SECTIONS else ""
                 data.update({f"{prefix}{k}": v for k, v in value.items()})
             else:

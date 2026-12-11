@@ -4,17 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import shutil
 import textwrap
 import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, capabilities, config as cfg, realtime as realtime_mod, usage
-from .planner import Planner
+from . import __version__, audio, capabilities, config as cfg, usage
 from .session import daemon_running, send_control
-from .tools import Executor
 
 LISTEN_ACTIONS = ("toggle", "start", "stop", "quit", "confirm", "cancel", "say", "answer", "keep", "ask", "end")
 
@@ -29,47 +26,12 @@ def _tick(ok: bool) -> str:
 
 # --- commands ---------------------------------------------------------------
 
-def cmd_say(args, config) -> int:
-    """One command, typed instead of spoken. The whole pipeline minus the mic."""
-    text = " ".join(args.text)
-    executor = Executor(config)
-    planner = Planner(config, executor)
-    print(f'{_bold("heard")}   {text}')
-    turn = planner.think(text)
-    for action in turn.actions:
-        print(f'{_bold("action")}  {action}')
-    if turn.error:
-        print(f'{_bold("error")}   {turn.error}')
-    extra = ""
-    if turn.tokens:
-        extra = (f", {turn.tokens.get('in', 0)} in / {turn.tokens.get('out', 0)} out")
-    print(f'{_bold("reply")}   {turn.reply}   \033[2m({turn.elapsed:.1f}s{extra})\033[0m')
-    if executor.pending:
-        held = executor.pending.description
-        if sys.stdin.isatty() and not args.no_confirm:
-            print(f'\n{_bold("holding")} {held}')
-            if input("        run it? [y/N] ").strip().lower().startswith("y"):
-                outcome = executor.run_pending()
-                print(f'{_bold("reply")}   {outcome.output or "Done."}')
-                return 0 if outcome.ok else 1
-            print("        cancelled")
-        else:
-            print(f'\n{_bold("waiting")} confirm to run: {held}')
-        return 0
-    return 0 if not turn.error else 1
-
-
 def cmd_run(args, config) -> int:
-    if config.engine == "live":
-        from . import live
-        return live.run(config)
-    if config.engine == "claude":
-        from . import claude_engine
-        return claude_engine.run(config)
-    if config.engine != "realtime":
-        print(f"unknown voice engine: {config.engine}", file=sys.stderr)
+    if config.engine != "claude":
+        print(f"unknown voice engine: {config.engine} (this project only has the claude engine)", file=sys.stderr)
         return 1
-    return realtime_mod.run(config)
+    from . import claude_engine
+    return claude_engine.run(config)
 
 
 def voice_summary(config) -> str:
@@ -197,28 +159,15 @@ def cmd_map(args, config) -> int:
 def cmd_doctor(args, config) -> int:
     print(_bold(f"omarchy-brain-voice {__version__}\n"))
 
-    if config.engine == "claude":
-        print(_bold("claude"))
-        print(f"  → engine claude, provider {config.claude_provider}; no OpenAI key needed")
-        from . import claude_engine
-        skills = claude_engine._vault_skills()
-        print(f"  {_tick(bool(skills))} vault skills for the voice agent: "
-              f"{', '.join(skills) if skills else 'none (run ./install.sh)'}")
-        from . import aula
-        problem = aula.template_problem(config.claude_vault and Path(config.claude_vault).expanduser())
-        print(f"  {_tick(problem is None)} lesson template" + (f": {problem}" if problem else ""))
-    else:
-        print(_bold("openai"))
-        key = bool(os.environ.get(config.api_key_env))
-        print(f"  {_tick(key)} {config.api_key_env}"
-              + ("" if key else f"  (put it in {cfg.ENV_FILE})"))
-        print(f"  → planner model {config.planner_model} (`omarchy-brain-voice say`)")
-        if config.engine == "live":
-            print(f"  → Live model {config.live_model}, voice {config.live_voice}")
-            print(f"  → backend {config.live_backend_model}, max output {config.live_max_output_tokens}")
-            print("  → Live voice: $0.05/minute plus backend usage; disconnects on mute")
-        else:
-            print(f"  → realtime model {config.realtime_model}, voice {config.realtime_voice}")
+    print(_bold("claude"))
+    print(f"  → engine {config.engine}, provider {config.claude_provider}; no API key needed")
+    from . import claude_engine
+    skills = claude_engine._vault_skills()
+    print(f"  {_tick(bool(skills))} vault skills for the voice agent: "
+          f"{', '.join(skills) if skills else 'none (run ./install.sh)'}")
+    from . import aula
+    problem = aula.template_problem(config.claude_vault and Path(config.claude_vault).expanduser())
+    print(f"  {_tick(problem is None)} lesson template" + (f": {problem}" if problem else ""))
     if config.tasks_enabled:
         from .tasks import validate_config
         try:
@@ -237,38 +186,22 @@ def cmd_doctor(args, config) -> int:
         print(f"  {_tick(True)} per-install safety identifier at {cfg.SAFETY_ID_FILE}")
 
     print(_bold("\nears"))
-    problems = [] if config.engine == "claude" else realtime_mod.check_ready(config)
-    if config.engine == "live":
-        from .live import config_problems
-        problems.extend(config_problems(config))
-    elif config.engine == "claude":
-        from . import claude_engine
+    if config.engine == "claude":
         problems = claude_engine.check_ready(config)
-    elif config.engine != "realtime":
-        problems.append(f"unknown voice engine: {config.engine}")
+    else:
+        problems = [f"unknown voice engine: {config.engine}"]
     if problems:
         for problem in problems:
             print(f"  {_tick(False)} {problem}")
     else:
         print(f"  {_tick(True)} all required tools present")
-    if config.engine == "claude":
-        print(f"  → Claude engine: {config.claude_provider} ({config.claude_model}); "
-              f"dictation Superwhisper; {voice_summary(config)}")
-    elif config.engine == "live":
-        print("  → OpenAI Live with Responses delegation, toggle-only")
-        print(f"  → session limit {config.live_max_session_seconds:g}s; no connection at boot")
-    else:
-        print(f"  → OpenAI Realtime (speech to speech), "
-              f"{config.realtime_turn_detection}, toggle-only")
-    if config.engine != "claude":
-        print("  ! while listening is on, room audio streams continuously to OpenAI.")
-        print("    It starts off, and only SUPER + SHIFT + V turns it on. Toggling")
-        print("    off kills the recorder, so nothing is captured while muted.")
-    source = config.device or realtime_mod.default_source()
+    print(f"  → Claude engine: {config.claude_provider} ({config.claude_model}); "
+          f"dictation Superwhisper; {voice_summary(config)}")
+    source = config.device or audio.default_source()
     print(f"  default input: {source or '(none)'}")
-    print(f"  output:        {realtime_mod.default_sink() or '(none)'}")
+    print(f"  output:        {audio.default_sink() or '(none)'}")
     if config.barge_in:
-        risk = realtime_mod.echo_risk(config)
+        risk = audio.echo_risk(config)
         print(f"  {_tick(not risk)} barge_in is on — you can interrupt her mid-sentence")
         if risk:
             for line in textwrap.wrap(risk, 72):
@@ -336,14 +269,13 @@ def cmd_log(args, config) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="omarchy-brain-voice",
-        description="Drive Omarchy by voice with OpenAI Realtime or Live.",
+        description="Drive Omarchy by voice with the Claude engine.",
     )
     parser.add_argument("--version", action="version", version=f"omarchy-brain-voice {__version__}")
     parser.add_argument("-n", "--dry-run", action="store_true",
                         help="decide, but narrate actions instead of running them")
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--config", type=Path, help="alternate config.toml")
-    parser.add_argument("--model", help="planner model for `say` (default: gpt-4.1)")
 
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -363,14 +295,8 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--guidance", default="")
         command.set_defaults(func=cmd_task)
 
-    p = sub.add_parser("say", help="run one command as if it had been spoken")
-    p.add_argument("text", nargs="+")
-    p.add_argument("--no-confirm", action="store_true",
-                   help="never prompt for held actions; just report them")
-    p.set_defaults(func=cmd_say)
-
     p = sub.add_parser("run", help="start the listening daemon")
-    p.add_argument("--engine", choices=("realtime", "live", "claude"),
+    p.add_argument("--engine", choices=("claude",),
                    help="override the configured voice backend")
     p.set_defaults(func=cmd_run)
 
@@ -423,7 +349,6 @@ def main(argv: list[str] | None = None) -> int:
         args.config,
         dry_run=args.dry_run or None,
         verbose=args.verbose or None,
-        planner_model=getattr(args, "model", None),
         engine=getattr(args, "engine", None),
     )
     return args.func(args, config)

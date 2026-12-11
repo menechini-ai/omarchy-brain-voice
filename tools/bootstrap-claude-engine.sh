@@ -119,8 +119,7 @@ if [[ -f "$CONFIGDIR/config.toml" ]]; then
 else
   run mkdir -p "$CONFIGDIR"
   run cp "$SOURCE/share/config.example.toml" "$CONFIGDIR/config.toml"
-  run sed -i 's/^engine = "realtime"/engine = "claude"/' "$CONFIGDIR/config.toml"
-  ok "criado a partir de share/config.example.toml com engine = \"claude\"; revise a seção [claude]"
+  ok "criado a partir de share/config.example.toml (engine = \"claude\"); revise a seção [claude]"
 fi
 
 # --- skills e CLAUDE.md pessoais ------------------------------------------
