@@ -12,6 +12,11 @@ BarWidget {
   property string status: "stopped"
   property string label: ""
 
+  // Only in use: the icon leaves the bar while the assistant is idle or the daemon is stopped.
+  // Super+Shift+V still turns it on (the daemon keeps running; the microphone stays closed).
+  readonly property bool inUse: status !== "idle" && status !== "stopped"
+  visible: inUse
+
   readonly property var icons: ({
     "stopped":   "󰍭",
     "idle":      "󰍬",
@@ -45,8 +50,8 @@ BarWidget {
     }
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: inUse ? button.implicitWidth : 0
+  implicitHeight: inUse ? button.implicitHeight : 0
 
   BarIconButton {
     id: button
