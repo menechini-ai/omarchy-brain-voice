@@ -485,6 +485,9 @@ class ClaudeSession:
         self._cc_started = False
         self._turn_note = ""
         self._intents: list[intents.Intent] | None = None  # local shortcuts, loaded on first use
+        # Answer streaming: the first sentence is spoken while the rest is still being written.
+        self._early: dict | None = None
+        self._stream_shown = 0.0
         # api provider: message history.
         self._messages: list[dict] = []
 
@@ -508,6 +511,8 @@ class ClaudeSession:
         if verb == "keep":
             self._continuar()
             return "ok"
+        if verb == "clear":
+            return "ok" if self._recomecar(forcar=True) else "busy: aula ou sessão aberta"
         if verb == "end":
             if not sessao.ativa():
                 return "no session open"
@@ -585,9 +590,27 @@ class ClaudeSession:
                      "reuniao": "Reunião: só anoto. Aperte Responder (ou Super+Alt+R) para eu responder a uma pergunta."}[wanted]
             self.feedback.conversation("assistant", aviso)
 
+    def _recomecar(self, forcar: bool = False) -> bool:
+        """Começa do zero: sem o contexto do Claude nem o painel da conversa anterior.
+
+        Ao ligar a escuta isso segue a opção `fresh_start`; o botão Limpar do painel (`forcar`) ignora a opção.
+        Aula e sessão (reunião, entrevista) guardam o próprio contexto e não recomeçam.
+        """
+        if (not forcar and not self.config.claude_fresh_start) or aula.ativa() or sessao.ativa():
+            return False
+        self._cc_session = ""
+        self._cc_started = False
+        self._messages = []
+        self.feedback.clear_conversation()
+        self.feedback.log("fresh   conversa anterior descartada")
+        return True
+
     def _set_active(self, active: bool) -> str:
+        was_active = self.active
         self.active = active
         if active:
+            if not was_active:
+                self._recomecar()
             self._auto_sessao()
             threading.Thread(target=self._recuperar_orfas, daemon=True).start()
             if self._loop_thread is None or not self._loop_thread.is_alive():
@@ -831,6 +854,7 @@ class ClaudeSession:
             if self.executor.pending:
                 self.feedback.state("confirm", self.executor.pending.description)
             self._speak(reply)
+            self.feedback.stream_end()
 
     def _try_intent(self, text: str) -> bool:
         """A short exact phrase ("abre o terminal") runs a desktop tool with no model call.
@@ -916,6 +940,11 @@ class ClaudeSession:
         self.feedback.notify("OMA", text)
         self.feedback.conversation("assistant", text)
         self.feedback.state("listening" if self.active else "idle")
+        early, self._early = self._early, None
+        if early:
+            early["thread"].join(timeout=180)  # the first sentence finishes before the rest starts
+            if text.lstrip().startswith(early["text"]):
+                text = text.lstrip()[len(early["text"]):].strip()
         self.mouth.say(text)
 
     # -- brain: Claude Code (plan login, no key) ----------------------------
@@ -1119,7 +1148,7 @@ in journal/YYYY-MM-DD.md, appended, never replaced). Knowledge pages go through 
         if skills:
             tools += ("," if tools else "") + "Skill"
             allowed += [f"Skill({SKILLS_PLUGIN_NAME}:{s})" for s in skills]
-        cmd = [claude, "-p", prompt, "--output-format", "json",
+        cmd = [claude, "-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--model", self.config.claude_model,
                "--tools", tools, "--strict-mcp-config", "--mcp-config", str(self._write_mcp_config()),
                "--allowedTools", *allowed,
@@ -1131,18 +1160,14 @@ in journal/YYYY-MM-DD.md, appended, never replaced). Knowledge pages go through 
         cmd += ["--disallowedTools", *denied, *SECRET_FILE_DENY]
         cmd += (["--resume", self._cc_session] if self._cc_started
                 else ["--session-id", self._cc_session])
-        try:
-            out = subprocess.run(cmd, cwd=vault or WORK_DIR, env=_clean_env(), capture_output=True,
-                                 text=True, timeout=self.config.claude_timeout_seconds, check=False)
-        except subprocess.TimeoutExpired as exc:
-            raise ClaudeUnavailable("Claude Code took too long") from exc
-        try:
-            data = json.loads(out.stdout)
-        except json.JSONDecodeError as exc:
-            detail = (out.stderr or out.stdout).strip()[:200]
+        self._early = None
+        self._stream_shown = 0.0
+        speak_early = self.config.claude_stream_speech and not locked and not aula.ativa()
+        data, detail = self._run_stream(cmd, vault or WORK_DIR, lambda part: self._on_partial(part, speak_early))
+        if data is None:
             self._cc_started = False
             self._cc_session = ""  # a broken session is not worth resuming
-            raise ClaudeUnavailable(f"Claude Code failed: {detail}") from exc
+            raise ClaudeUnavailable(f"Claude Code failed: {detail}")
         self._cc_started = True
         turn = usage.record(data, model=self.config.claude_model)
         last = turn["last"]
@@ -1159,6 +1184,80 @@ in journal/YYYY-MM-DD.md, appended, never replaced). Knowledge pages go through 
         if data.get("is_error"):
             raise ClaudeUnavailable(str(data.get("result", "error"))[:200])
         return (data.get("result") or "").strip() or "Feito."
+
+    def _run_stream(self, cmd: list[str], cwd: Path, on_text: Callable[[str], None]) -> tuple[dict | None, str]:
+        """Run `claude -p ... --output-format stream-json`; call `on_text` with the message written so far.
+
+        Returns (the final "result" event, "") or (None, what went wrong). The result event has the same
+        fields as the single JSON the plain output format printed, so usage accounting is unchanged.
+        """
+        proc = subprocess.Popen(cmd, cwd=cwd, env=_clean_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        timed_out = threading.Event()
+
+        def expire() -> None:
+            timed_out.set()
+            proc.kill()
+
+        timer = threading.Timer(self.config.claude_timeout_seconds, expire)
+        timer.start()
+        stderr: list[str] = []
+        threading.Thread(target=lambda: stderr.append(proc.stderr.read() if proc.stderr else ""), daemon=True).start()
+        result: dict | None = None
+        written = ""
+        raw: list[str] = []
+        try:
+            for line in proc.stdout or []:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    raw.append(line)
+                    continue
+                kind = event.get("type")
+                if kind == "stream_event":
+                    inner = event.get("event") or {}
+                    if inner.get("type") == "message_start":
+                        written = ""  # a new message (after a tool call): only the last one is the answer
+                    elif inner.get("type") == "content_block_delta":
+                        delta = inner.get("delta") or {}
+                        if delta.get("type") == "text_delta":
+                            written += delta.get("text", "")
+                            on_text(written)
+                elif kind == "result":
+                    result = event
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+            for stream in (proc.stdout, proc.stderr):
+                if stream:
+                    stream.close()
+        if timed_out.is_set():
+            raise ClaudeUnavailable("Claude Code took too long")
+        if result is None:
+            return None, ("".join(stderr) or "".join(raw)).strip()[:200]
+        return result, ""
+
+    def _on_partial(self, written: str, speak_early: bool) -> None:
+        """The answer so far: show it in the panel and start speaking once the first sentence is whole."""
+        head = written.strip(" .!").lower()
+        if sessao.eh_silencio(written) or (len(head) < 8 and "silencio".startswith(head)):
+            return  # a silent-turn marker, not an answer
+        now = time.monotonic()
+        if now - self._stream_shown >= 0.15:
+            self._stream_shown = now
+            self.feedback.conversation_stream(written)
+        if not speak_early or self._early is not None or "«" in written:
+            return
+        match = re.match(r"\s*(.{25,}?[.!?…])\s", written, re.S)
+        if not match:
+            return
+        sentence = match.group(1).strip()
+        thread = threading.Thread(target=self.mouth.say, args=(sentence,), daemon=True)
+        self._early = {"text": sentence, "thread": thread}
+        thread.start()
 
     # -- brain: Anthropic API (key, billed per token) -----------------------
     def _api_turn(self, text: str) -> str:

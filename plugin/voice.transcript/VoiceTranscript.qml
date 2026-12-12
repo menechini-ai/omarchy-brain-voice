@@ -43,12 +43,13 @@ Item {
               .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
   }
   readonly property bool compact: sessaoModo === "reuniao" || sessaoModo === "entrevista"
+  readonly property bool normal: sessaoModo === ""   // sem sessão nem treino: tem o botão de lixeira (limpar) e o campo de digitar
   readonly property string dir: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-brain-voice/"
   readonly property bool fresh: updatedAt > 0 && (nowSeconds - updatedAt) < 900
   readonly property bool active: status === "listening" || status === "thinking"
                               || status === "acting" || status === "confirm"
                               || status === "error"
-  readonly property bool awake: active && fresh && (turns.length > 0 || compact)
+  readonly property bool awake: active && (compact ? fresh : (!hidden && (normal || (fresh && turns.length > 0))))
   readonly property string statusText: status === "listening" ? "Ouvindo..."
                                     : status === "thinking" ? "Pensando..."
                                     : status === "acting" ? "Executando..."
@@ -61,43 +62,63 @@ Item {
 
   function run(args) { runner.exec(args) }
 
-  // ---- movable panel: drag the top strip; the position is remembered, double click resets it ----
-  readonly property int defaultMargin: 36
-  property int marginRight: defaultMargin
-  property int marginBottom: defaultMargin
+  // ---- attached to the dock: the card sits right above it, centred; the dock's arrow hides/shows it ----
+  // Shared with the dock (voice.orb) through panel-ui.json: {hidden, menu}. `menu` is the dock's mode menu
+  // being open, which opens upward and so pushes the card up with it.
+  property bool menuOpen: false
+  readonly property int dockClearance: 108   // dock bottom margin (36) + dock height (64) + gap (8)
+  readonly property int menuClearance: 340   // the same with the mode menu open above the dock
+  FileView {
+    path: root.dir + "panel-ui.json"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        const p = JSON.parse(text())
+        root.hidden = p.hidden === true
+        root.menuOpen = p.menu === true
+      } catch (e) { root.hidden = false; root.menuOpen = false }
+    }
+    onLoadFailed: { root.hidden = false; root.menuOpen = false }
+  }
+  // ---- moving the group: dock and card share one offset (saved in dock-pos), the card stays right above the dock ----
+  // offX: pixels right of the screen centre; offY: pixels up from the default bottom margin.
+  property real offX: 0
+  property real offY: 0
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy-brain-voice"
-  function clampPos(r, b) {
+  // Bounds for the widest card (900 px) and its height, so the dock and the card clamp the same way.
+  function clampOff(x, y) {
     const sw = win.screen ? win.screen.width : 1920
     const sh = win.screen ? win.screen.height : 1080
-    // implicit size is known before the window is mapped; width/height can still be 0 then
-    return [Math.max(0, Math.min(Math.max(0, sw - win.implicitWidth), Math.round(r))),
-            Math.max(0, Math.min(Math.max(0, sh - win.implicitHeight), Math.round(b)))]
-  }
-  // Keep the panel on screen when its size or the screen changes (layout switch, hide, new monitor).
-  function reclamp() {
-    const c = clampPos(marginRight, marginBottom)
-    if (c[0] !== marginRight) marginRight = c[0]
-    if (c[1] !== marginBottom) marginBottom = c[1]
+    const maxX = Math.max(0, (sw - 900) / 2)
+    const maxY = Math.max(0, sh - 700)
+    return [Math.max(-maxX, Math.min(maxX, Math.round(x))), Math.max(0, Math.min(maxY, Math.round(y)))]
   }
   function savePos() {
-    runner.exec(["sh", "-c", 'mkdir -p "$3" && printf "%s %s\\n" "$1" "$2" > "$3/panel-pos"',
-                 "sh", String(marginRight), String(marginBottom), stateDir])
+    runner.exec(["sh", "-c", 'mkdir -p "$3" && printf "%s %s\\n" "$1" "$2" > "$3/.dock-pos.tmp" && mv "$3/.dock-pos.tmp" "$3/dock-pos"',
+                 "sh", String(offX), String(offY), stateDir])
   }
-  function resetPos() {
-    marginRight = defaultMargin
-    marginBottom = defaultMargin
-    runner.exec(["sh", "-c", 'rm -f "$1/panel-pos"', "sh", stateDir])
-  }
+  function resetPos() { offX = 0; offY = 0; savePos() }
   FileView {
-    path: root.stateDir + "/panel-pos"
+    path: root.stateDir + "/dock-pos"
+    watchChanges: true
+    onFileChanged: reload()
     onLoaded: {
       const m = text().trim().match(/^(-?\d+) (-?\d+)$/)
       if (!m) return
-      const c = root.clampPos(Number(m[1]), Number(m[2]))
-      root.marginRight = c[0]
-      root.marginBottom = c[1]
-      root.reclamp()
+      const c = root.clampOff(Number(m[1]), Number(m[2]))
+      root.offX = c[0]
+      root.offY = c[1]
     }
+  }
+  function setHidden(value) {
+    hidden = value
+    runner.exec(["sh", "-c", 'printf "%s" "$2" > "$1/.panel-ui.tmp" && mv "$1/.panel-ui.tmp" "$1/panel-ui.json"',
+                 "sh", dir, JSON.stringify({ hidden: value, menu: menuOpen })])
+  }
+  function chat(text) {
+    const t = (text || "").trim()
+    if (t !== "") run(["omarchy-brain-voice", "listen", "say", t])
   }
   function ask(text) {
     const t = (text || "").trim()
@@ -169,17 +190,18 @@ Item {
     readonly property int pillH: root.compact ? 40 : 0
     readonly property int cardH: root.compact ? 450 : 420
     visible: root.awake
-    onImplicitWidthChanged: root.reclamp()
-    onImplicitHeightChanged: root.reclamp()
-    onScreenChanged: root.reclamp()
-    anchors { bottom: true; right: true }
-    margins { bottom: root.marginBottom; right: root.marginRight }
+    anchors { bottom: true }
+    anchors.left: true
+    margins {
+      bottom: (root.menuOpen ? root.menuClearance : root.dockClearance) + root.offY
+      left: Math.round(((win.screen ? win.screen.width : 1920) - win.implicitWidth) / 2 + root.offX)
+    }
     implicitWidth: root.compact ? 900 : 440
     implicitHeight: pillH + (root.hidden && root.compact ? 0 : cardH + (root.compact ? 8 : 0))
     color: "transparent"
     WlrLayershell.namespace: "omarchy-brain-voice-transcript"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.compact ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.compact || root.normal) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
     // The pointer is taken only where the pill and the card are drawn.
     mask: Region {
@@ -209,7 +231,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.08)
           Text { id: hideText; anchors.centerIn: parent; text: root.hidden ? "Mostrar" : "Esconder"; color: Color.foreground; font.pixelSize: 11 }
-          MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.hidden = !root.hidden }
+          MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.setHidden(!root.hidden) }
         }
         Rectangle {  // Continuar (only while the inactivity warning is up)
           visible: root.avisando
@@ -274,7 +296,7 @@ Item {
           color: Color.muted
           font.pixelSize: 11
         }
-        MouseArea {  // drag the panel by this strip; double click puts it back in the corner
+        MouseArea {  // drag the group by this strip; double click puts it back
           id: dragArea
           anchors.fill: parent
           acceptedButtons: Qt.LeftButton
@@ -284,9 +306,9 @@ Item {
           onPressed: (m) => { px = m.x; py = m.y }
           onPositionChanged: (m) => {
             if (!pressed) return
-            const c = root.clampPos(root.marginRight - (m.x - px), root.marginBottom - (m.y - py))
-            root.marginRight = c[0]
-            root.marginBottom = c[1]
+            const c = root.clampOff(root.offX + (m.x - px), root.offY - (m.y - py))
+            root.offX = c[0]
+            root.offY = c[1]
           }
           onReleased: root.savePos()
           onDoubleClicked: root.resetPos()
@@ -299,7 +321,7 @@ Item {
         x: 16
         y: strip.y + strip.height + (root.compact ? 30 : 8)
         width: root.compact ? 300 : card.width - 32
-        height: (root.compact ? card.height - 12 : footer.y - 8) - y
+        height: (root.compact ? card.height - 12 : (root.normal ? chatbar.y : footer.y) - 8) - y
         spacing: root.compact ? 8 : 8
         interactive: true
         boundsBehavior: Flickable.StopAtBounds
@@ -441,6 +463,83 @@ Item {
             wrapMode: Text.WordWrap
             font.pixelSize: 13
             color: Color.muted
+          }
+        }
+      }
+
+      // normal mode: typed chat + trash button (the conversation and Claude's context start over)
+      Item {
+        id: chatbar
+        visible: root.normal
+        x: 16
+        width: card.width - 32
+        height: root.normal ? 36 : 0
+        y: card.height - height - 12
+
+        Rectangle {  // trash: clear
+          id: clearBtn
+          anchors.verticalCenter: parent.verticalCenter
+          width: 30; height: 30; radius: 15
+          color: clearArea.pressed ? Qt.rgba(Color.urgent.r, Color.urgent.g, Color.urgent.b, 0.3)
+                                   : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.07)
+          border.width: 1
+          border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.15)
+          Text {  // trash can (Nerd Font glyph)
+            anchors.centerIn: parent
+            text: "\uf1f8"
+            color: Color.foreground
+            font.family: "JetBrainsMono Nerd Font"
+            font.pixelSize: 14
+          }
+          MouseArea {
+            id: clearArea
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.run(["omarchy-brain-voice", "listen", "clear"])
+          }
+        }
+        Rectangle {  // typed message
+          id: chatField
+          anchors.left: clearBtn.right; anchors.leftMargin: 8
+          anchors.right: sendBtn.left; anchors.rightMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
+          height: 34; radius: 10
+          color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.06)
+          border.width: 1
+          border.color: chatInput.activeFocus ? Color.accent : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
+          TextInput {
+            id: chatInput
+            anchors.fill: parent
+            anchors.leftMargin: 10; anchors.rightMargin: 10
+            verticalAlignment: TextInput.AlignVCenter
+            color: Color.foreground
+            font.pixelSize: 12
+            clip: true
+            selectByMouse: true
+            onAccepted: { root.chat(text); text = "" }
+          }
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            x: 10
+            visible: chatInput.text === "" && !chatInput.activeFocus
+            text: "Digite uma mensagem..."
+            color: Color.muted
+            font.pixelSize: 12
+          }
+          MouseArea { anchors.fill: parent; z: -1; onClicked: chatInput.forceActiveFocus() }
+        }
+        Rectangle {  // send
+          id: sendBtn
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          width: 30; height: 30; radius: 15
+          color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.3)
+          border.width: 1; border.color: Color.accent
+          Text { anchors.centerIn: parent; text: "→"; color: Color.foreground; font.pixelSize: 14 }
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { root.chat(chatInput.text); chatInput.text = "" }
           }
         }
       }

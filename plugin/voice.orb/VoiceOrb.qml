@@ -9,7 +9,8 @@ import qs.Commons
 //   [ brain ]  [ ^  |||||| ]  [ stop ]
 //
 // The brain is the mark. The middle capsule shows the live voice level (yours
-// and hers, same audio the daemon sends and plays) and its arrow opens the
+// and hers, same audio the daemon sends and plays) and its arrow hides or shows
+// the conversation card that sits right above the dock. The brain opens the
 // mode menu (Normal, Interview, Meet, Training). The square ends the
 // conversation: in Interview/Meet it asks twice and writes the summary.
 //
@@ -17,6 +18,8 @@ import qs.Commons
 //   state.json   status
 //   level        "<you> <oma>", about sixteen a second while awake
 //   sessao.json  open session mode (reuniao / entrevista / treino)
+// Shared with the conversation card (voice.transcript), written here and there:
+//   panel-ui.json  {hidden, menu}: the card is hidden / the mode menu is open (the card rises above it)
 // Colours come only from the live Omarchy palette.
 Item {
   id: root
@@ -28,6 +31,7 @@ Item {
   property string sessaoModo: ""
   property string chosenMode: "off"
   property bool menuOpen: false
+  property bool panelHidden: false
   property bool confirmEnd: false
   property real nowSeconds: Date.now() / 1000
 
@@ -63,6 +67,43 @@ Item {
   }
 
   function run(args) { runner.exec(args) }
+  // Tell the conversation card whether it is hidden and whether the mode menu is open above the dock.
+  function publishUi() {
+    run(["sh", "-c", 'printf "%s" "$2" > "$1/.panel-ui.tmp" && mv "$1/.panel-ui.tmp" "$1/panel-ui.json"',
+         "sh", dir, JSON.stringify({ hidden: panelHidden, menu: menuOpen })])
+  }
+  onMenuOpenChanged: publishUi()
+
+  // ---- moving the group: dock and card share one offset (saved in dock-pos), the card stays right above the dock ----
+  // offX: pixels right of the screen centre; offY: pixels up from the default bottom margin.
+  property real offX: 0
+  property real offY: 0
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy-brain-voice"
+  // Bounds for the widest card (900 px) and its height, so the dock and the card clamp the same way.
+  function clampOff(x, y) {
+    const sw = panel.screen ? panel.screen.width : 1920
+    const sh = panel.screen ? panel.screen.height : 1080
+    const maxX = Math.max(0, (sw - 900) / 2)
+    const maxY = Math.max(0, sh - 700)
+    return [Math.max(-maxX, Math.min(maxX, Math.round(x))), Math.max(0, Math.min(maxY, Math.round(y)))]
+  }
+  function savePos() {
+    runner.exec(["sh", "-c", 'mkdir -p "$3" && printf "%s %s\\n" "$1" "$2" > "$3/.dock-pos.tmp" && mv "$3/.dock-pos.tmp" "$3/dock-pos"',
+                 "sh", String(offX), String(offY), stateDir])
+  }
+  function resetPos() { offX = 0; offY = 0; savePos() }
+  FileView {
+    path: root.stateDir + "/dock-pos"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      const m = text().trim().match(/^(-?\d+) (-?\d+)$/)
+      if (!m) return
+      const c = root.clampOff(Number(m[1]), Number(m[2]))
+      root.offX = c[0]
+      root.offY = c[1]
+    }
+  }
   // With a session open, changing the mode ends it first (the summary is saved), then listens again.
   readonly property bool modeLocked: sessaoModo !== ""
   readonly property var modeOfSession: ({ "reuniao": "meet", "entrevista": "interview", "treino": "training" })
@@ -125,6 +166,20 @@ Item {
     onLoadFailed: root.sessaoModo = ""
   }
 
+  FileView {
+    path: root.dir + "panel-ui.json"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        const p = JSON.parse(text())
+        root.panelHidden = p.hidden === true
+        if (p.menu === true && !root.menuOpen) root.publishUi()  // a menu flag left over from before a restart
+      } catch (e) { root.panelHidden = false }
+    }
+    onLoadFailed: root.panelHidden = false
+  }
+
   Process { id: runner }
 
   Timer { running: true; interval: 30000; repeat: true; onTriggered: root.nowSeconds = Date.now() / 1000 }
@@ -140,8 +195,11 @@ Item {
   PanelWindow {
     id: panel
     visible: root.awake
-    anchors { bottom: true }
-    margins { bottom: 36 }
+    anchors { bottom: true; left: true }
+    margins {
+      bottom: 36 + root.offY
+      left: Math.round(((panel.screen ? panel.screen.width : 1920) - panel.implicitWidth) / 2 + root.offX)
+    }
     implicitWidth: 380
     implicitHeight: 76 + (root.menuOpen ? 220 : 0)
     color: "transparent"
@@ -208,12 +266,30 @@ Item {
       opacity: root.awake ? 1 : 0
       Behavior on opacity { NumberAnimation { duration: 220 } }
 
+      MouseArea {  // drag the group by this dock's background; double click puts it back
+        id: dragArea
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        property real px: 0
+        property real py: 0
+        onPressed: (m) => { px = m.x; py = m.y }
+        onPositionChanged: (m) => {
+          if (!pressed) return
+          const c = root.clampOff(root.offX + (m.x - px), root.offY - (m.y - py))
+          root.offX = c[0]
+          root.offY = c[1]
+        }
+        onReleased: root.savePos()
+        onDoubleClicked: root.resetPos()
+      }
+
       Row {
         id: dockRow
         anchors.centerIn: parent
         spacing: 10
 
-        Rectangle {  // brain mark
+        Rectangle {  // brain mark; opens the mode menu
           width: 44; height: 44; radius: 22
           anchors.verticalCenter: parent.verticalCenter
           color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.07)
@@ -223,9 +299,10 @@ Item {
             color: root.tint
             font.pixelSize: 24
           }
+          MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.menuOpen = !root.menuOpen }
         }
 
-        Rectangle {  // arrow (mode menu) + live bars
+        Rectangle {  // arrow (hide / show the conversation card) + live bars
           width: 150; height: 44; radius: 22
           anchors.verticalCenter: parent.verticalCenter
           color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.07)
@@ -235,12 +312,12 @@ Item {
             x: 4; width: 50; height: parent.height
             Text {
               anchors.centerIn: parent
-              text: root.menuOpen ? "\u2304" : "\u2303"
+              text: root.panelHidden ? "\u2303" : "\u2304"
               color: root.tint
               font.pixelSize: 20
               font.bold: true
             }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.menuOpen = !root.menuOpen }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.panelHidden = !root.panelHidden; root.publishUi() } }
           }
 
           Row {

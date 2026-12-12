@@ -54,6 +54,15 @@ recent lines. Outside sessions the normal limits apply (`silence`, 1.6 s by defa
 as context. **Responder** is skipped (no model call, no cost) when those lines contain no
 question.
 
+## Streaming answers
+
+The answer is read as the model writes it (`claude -p --output-format stream-json`, the same plan login
+and the same usage accounting). The transcript panel shows the text growing, and outside Meet,
+Interview and lessons the first whole sentence is spoken while the rest is still arriving, so the
+first sound comes about 1 to 2 s after the question instead of after the full answer. Lessons are
+excluded because their English passages (between « ») must be spoken whole. Turn it off with
+`stream_speech = false` in `[claude]`.
+
 ## Short, speakable answers
 
 **Responder** and a typed question ask for an answer you can say out loud: the direct answer in
@@ -106,4 +115,4 @@ tools either. Notes are written by the daemon, not by the model.
 | `~/.local/state/omarchy-brain-voice/sessoes/` | one recovery copy per open session |
 
 Control verbs: `listen answer [answer|clarify|recap|followup]`, `listen ask "text"`,
-`listen end`, `listen keep`.
+`listen end`, `listen keep`. In normal mode (no session), `listen clear` empties the panel and starts Claude's context over; the panel's trash-can button runs it.

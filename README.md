@@ -160,7 +160,7 @@ Model asks for a tool -> policy gate (allow / confirm / deny)
 2. **Sessions** (`sessao.py`): session state, note rendering from the vault templates, partial summaries, recovery, a lock around every state write
 3. **Lessons** (`aula.py`): teacher mode that records only your questions in a lesson note
 4. **Daemon and control** (`session.py`, `cli.py`): control socket (owner-only), `listen` and `settings` commands
-5. **Desktop tools** (`tools.py`, `security.py`, `keys.py`, `page_text.py`): the tools above and the data-only parser for Hyprland dispatchers
+5. **Desktop tools** (`tools/` — `policy.py` and the tools themselves —, `security.py`, `keys.py`, `page_text.py`): the tools above and the data-only parser for Hyprland dispatchers
 6. **Tasks** (`tasks.py`, `task_worker.py`): durable workers with a bubblewrap sandbox
 7. **Panels** (`plugin/`): Quickshell plugins for the bar widget, dock, transcript card and settings card
 8. **Voice** (`bin/omarchy-brain-voice-speak`, `playback.py`): Edge and Kokoro synthesis, playback and barge-in
