@@ -86,6 +86,17 @@ class Feedback:
             except OSError:
                 pass
 
+    def clear_conversation(self) -> None:
+        """Empty the transcript panel's turns (a fresh start). Never takes the caller down."""
+        with _CONVERSATION_LOCK:
+            _CONVERSATION.clear()
+            try:
+                tmp = CONVERSATION_FILE.with_suffix(".tmp")
+                tmp.write_text(json.dumps({"turns": [], "updated": time.time()}))
+                tmp.replace(CONVERSATION_FILE)
+            except OSError:
+                pass
+
     def level(self, value: float, voice: float = 0.0) -> None:
         """Publish the two loudnesses the orb draws: yours, then hers.
 
