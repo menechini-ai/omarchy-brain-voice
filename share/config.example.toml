@@ -103,6 +103,7 @@ edge_voice = "pt-BR-FranciscaNeural"
 voice = "pf_dora"            # Kokoro, reserva se a Edge falhar
 speed = 1.0
 silence = 1.6
+stream_speech = true   # fala a primeira frase da resposta enquanto o resto ainda chega
 idle_minutes = 10
 # Ao ligar a escuta, recomeça sem o histórico da conversa anterior (painel e contexto do Claude).
 # false = mantém a conversa enquanto o serviço estiver rodando.
