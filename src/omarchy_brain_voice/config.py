@@ -190,6 +190,7 @@ class Config:
     claude_speed_en: float = 0.9
     claude_no_speech_aula: float = 25.0    # em aula o aluno tem mais tempo para pensar
     claude_idle_minutes: float = 10.0      # sem fala por esse tempo, desliga a escuta (0 = nunca; aula = 3x)
+    claude_fresh_start: bool = True        # ao ligar a escuta, recomeça sem o histórico da conversa anterior (aula e sessão não recomeçam)
     claude_session_mode: str = "off"       # off | interview | meet | training (abre a sessão ao ligar a escuta)
     claude_stream_speech: bool = True      # fala a primeira frase da resposta enquanto o resto ainda chega
     claude_continuous: bool = True         # volta a ouvir depois de responder, até desligar

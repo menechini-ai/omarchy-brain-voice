@@ -13,7 +13,7 @@ from pathlib import Path
 from . import __version__, audio, capabilities, config as cfg, intents, usage
 from .session import daemon_running, send_control
 
-LISTEN_ACTIONS = ("toggle", "start", "stop", "quit", "confirm", "cancel", "say", "answer", "keep", "ask", "end")
+LISTEN_ACTIONS = ("toggle", "start", "stop", "quit", "confirm", "cancel", "say", "answer", "keep", "ask", "end", "clear")
 
 
 def _bold(text: str) -> str:

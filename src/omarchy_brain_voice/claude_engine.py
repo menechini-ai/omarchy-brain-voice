@@ -511,6 +511,8 @@ class ClaudeSession:
         if verb == "keep":
             self._continuar()
             return "ok"
+        if verb == "clear":
+            return "ok" if self._recomecar(forcar=True) else "busy: aula ou sessão aberta"
         if verb == "end":
             if not sessao.ativa():
                 return "no session open"
@@ -588,9 +590,27 @@ class ClaudeSession:
                      "reuniao": "Reunião: só anoto. Aperte Responder (ou Super+Alt+R) para eu responder a uma pergunta."}[wanted]
             self.feedback.conversation("assistant", aviso)
 
+    def _recomecar(self, forcar: bool = False) -> bool:
+        """Começa do zero: sem o contexto do Claude nem o painel da conversa anterior.
+
+        Ao ligar a escuta isso segue a opção `fresh_start`; o botão Limpar do painel (`forcar`) ignora a opção.
+        Aula e sessão (reunião, entrevista) guardam o próprio contexto e não recomeçam.
+        """
+        if (not forcar and not self.config.claude_fresh_start) or aula.ativa() or sessao.ativa():
+            return False
+        self._cc_session = ""
+        self._cc_started = False
+        self._messages = []
+        self.feedback.clear_conversation()
+        self.feedback.log("fresh   conversa anterior descartada")
+        return True
+
     def _set_active(self, active: bool) -> str:
+        was_active = self.active
         self.active = active
         if active:
+            if not was_active:
+                self._recomecar()
             self._auto_sessao()
             threading.Thread(target=self._recuperar_orfas, daemon=True).start()
             if self._loop_thread is None or not self._loop_thread.is_alive():

@@ -115,4 +115,4 @@ tools either. Notes are written by the daemon, not by the model.
 | `~/.local/state/omarchy-brain-voice/sessoes/` | one recovery copy per open session |
 
 Control verbs: `listen answer [answer|clarify|recap|followup]`, `listen ask "text"`,
-`listen end`, `listen keep`.
+`listen end`, `listen keep`. In normal mode (no session), `listen clear` empties the panel and starts Claude's context over; the panel's trash-can button runs it.
