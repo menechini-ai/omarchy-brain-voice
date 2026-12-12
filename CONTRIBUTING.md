@@ -40,6 +40,17 @@ maintainer's approval. The maintainer merges; automated contributors do not merg
 A release is a pull request from `develop` into `main`. Run gitleaks and
 `python tools/check_public_files.py --history` before pushing.
 
+### Versions and releases
+
+Before a release, raise `__version__` in `src/omarchy_brain_voice/__init__.py`
+in a small pull request into `develop`. The `Release` workflow then:
+
+- fails the pull request into `main` if the tag for that version already exists;
+- after the merge into `main`, creates the tag `vX.Y.Z` and a GitHub Release
+  with generated notes;
+- marks the release as **beta** (pre-release) while the version is below 1.0.0.
+  From 1.0.0 on the mark disappears on its own.
+
 ## Validate a change
 
 ```sh
