@@ -20,8 +20,8 @@ jobs:
           fetch-depth: 0
       - name: Scan files and complete commit history
         env:
-          # The owner chose to publish this commit identity. Any other personal address still fails the job.
-          PUBLIC_ALLOW_EMAILS: adilsonmenechini@gmail.com
+          # The owner's published commit identity lives in a repository secret, never in this file.
+          PUBLIC_ALLOW_EMAILS: ${{ secrets.PUBLIC_ALLOW_EMAILS }}
         run: python3 tools/check_public_files.py --history HEAD
 
   secrets:
