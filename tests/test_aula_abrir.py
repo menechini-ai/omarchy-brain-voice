@@ -67,3 +67,29 @@ class TemplateGuardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LessonFileTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp())
+        self.vault = self.tmp / "vault"
+        (self.vault / "lessons").mkdir(parents=True)
+        patcher = mock.patch.object(aula, "ESTADO", self.tmp / "a.json")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in ("abrir", "_idioma_atual", "_idioma_definir"):
+            patcher = mock.patch.object(aula, name, return_value="pt")
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_second_lesson_same_day_and_topic_keeps_the_first_note(self):
+        aula.iniciar("Redes", self.vault)
+        first = Path(aula.ler()["arquivo"])
+        first.write_text("minhas anotações")
+        aula.iniciar("Redes", self.vault)
+        second = Path(aula.ler()["arquivo"])
+        self.assertNotEqual(first, second)
+        self.assertTrue(second.name.endswith("-redes-2.md"))
+        self.assertEqual(first.read_text(), "minhas anotações")
