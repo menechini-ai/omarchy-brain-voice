@@ -355,7 +355,12 @@ def iniciar(tema: str, vault: Path | None = None, slug: str = "") -> str:
     d = {"tema": tema, "inicio": int(time.time()), "notas": [], "idioma_anterior": idioma_ant,
          "conversa": [], "pesquisas": [], "web_pendente": "", "mapa": {}}
     if vault:
-        d["arquivo"] = str(vault / "lessons" / f"{time.strftime('%Y-%m-%d')}-{_slug(slug) if slug.strip() else _slug(tema)}.md")
+        nome = _slug(slug) if slug.strip() else _slug(tema)
+        base = vault / "lessons" / f"{time.strftime('%Y-%m-%d')}-{nome}"
+        alvo, n = Path(f"{base}.md"), 2
+        while alvo.exists():  # outra aula do mesmo dia com o mesmo tema: nunca sobrescreve a nota anterior
+            alvo, n = Path(f"{base}-{n}.md"), n + 1
+        d["arquivo"] = str(alvo)
     gravar(d)
     _escrever(d)
     if d.get("arquivo"):
