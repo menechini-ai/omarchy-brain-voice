@@ -72,9 +72,14 @@ def _p(expr: str) -> re.Pattern[str]:
 _OPEN = r"(?:abre|abrir|abra)"
 _CLOSE = r"(?:fecha|fechar|feche)"
 _GO = r"(?:vai|ir|va|muda|mude|troca|troque)"
+_BACK = r"(?:vai|ir|va|muda|mude|troca|troque|volta|voltar|volte)"
 _UP = r"(?:aumenta|aumentar|aumente|sobe|subir|suba)"
 _DOWN = r"(?:abaixa|abaixar|abaixe|diminui|diminuir|diminua|baixa|baixar|baixe)"
 _MUTE = r"(?:muta|mutar|mute|silencia|silenciar|silencie)"
+_PUT = r"(?:coloca|colocar|coloque|bota|botar|bote|poe|por|ponha|deixa|deixar|deixe|ativa|ativar|ative|entra|entrar|entre)"
+_WORKSPACE = r"(?:area de trabalho|area|workspace|espaco(?: de trabalho)?)"
+_NEXT = r"(?:proxima|seguinte)"
+_PREV = r"(?:anterior)"
 
 BUILTIN = (
     Intent("terminal", _p(rf"{_OPEN} (?:um |o )?terminal(?: novo)?"),
@@ -86,9 +91,32 @@ BUILTIN = (
     Intent("close-window", _p(rf"{_CLOSE} (?:a |essa |esta )?janela(?: atual)?"),
            "hypr_dispatch", {"lua": "hl.dsp.window.close()"}, "Janela fechada."),
     Intent("workspace",
-           _p(rf"{_GO} (?:para|pra) (?:a |o )?(?:area de trabalho|area|workspace|espaco(?: de trabalho)?)"
-              r"(?: numero)? (?P<workspace>[a-z0-9]+)"),
+           _p(rf"{_GO} (?:para|pra) (?:a |o )?{_WORKSPACE}(?: numero)? (?P<workspace>[a-z0-9]+)"),
            "hypr_dispatch", {"lua": 'hl.dsp.focus({ workspace = "{n}" })'}, "Pronto."),
+    Intent("next-workspace", _p(rf"(?:(?:{_GO}) (?:para|pra) (?:a |o )?)?{_NEXT} {_WORKSPACE}"),
+           "hypr_dispatch", {"lua": 'hl.dsp.focus({ workspace = "m+1" })'}, "Próxima área de trabalho."),
+    Intent("prev-workspace", _p(rf"(?:(?:{_BACK}) (?:para|pra) (?:a |o )?)?{_WORKSPACE} {_PREV}"),
+           "hypr_dispatch", {"lua": 'hl.dsp.focus({ workspace = "m-1" })'}, "Área de trabalho anterior."),
+    Intent("next-window", _p(rf"(?:(?:{_GO}) (?:para|pra) (?:a )?)?{_NEXT} janela"),
+           "hypr_dispatch", {"lua": "hl.dsp.window.cycle_next()"}, "Próxima janela."),
+    Intent("prev-window", _p(rf"(?:(?:{_BACK}) (?:para|pra) (?:a )?)?janela {_PREV}"),
+           "hypr_dispatch", {"lua": 'hl.dsp.window.cycle_next({ next = false })'}, "Janela anterior."),
+    Intent("fullscreen",
+           _p(rf"(?:{_PUT} (?:a )?(?:janela )?(?:em )?(?:modo )?tela cheia|(?:modo )?tela cheia)"),
+           "hypr_dispatch", {"lua": 'hl.dsp.window.fullscreen({ mode = "fullscreen" })'}, "Tela cheia alternada."),
+    Intent("maximize", _p(r"(?:maximiza|maximizar|maximize)(?: (?:a )?janela)?"),
+           "hypr_dispatch", {"lua": 'hl.dsp.window.fullscreen({ mode = "maximized" })'}, "Janela maximizada."),
+    Intent("float-window", _p(rf"(?:{_PUT}|alterna|alternar|alterne) (?:a )?(?:janela )?(?:flutuante|em modo flutuante)"),
+           "hypr_dispatch", {"lua": 'hl.dsp.window.float({ action = "toggle" })'}, "Modo flutuante alternado."),
+    Intent("scratchpad", _p(rf"(?:{_OPEN}|mostra|mostrar|mostre|alterna|alternar|alterne) (?:o )?scratchpad"),
+           "hypr_dispatch", {"lua": 'hl.dsp.workspace.toggle_special("scratchpad")'}, "Scratchpad alternado."),
+    Intent("lock", _p(r"(?:tranca|trancar|tranque|bloqueia|bloquear|bloqueie) "
+                         r"(?:a tela|o computador|o pc|a sessao|a maquina)"),
+           "omarchy_cli", {"command": "system lock"}, "Tela bloqueada."),
+    Intent("screenshot",
+           _p(r"(?:tira|tirar|tire) (?:um |uma )?(?:print|screenshot|captura)(?: (?:de|da) tela)?|"
+              r"(?:captura|capturar|capture) (?:a )?tela(?: inteira)?"),
+           "omarchy_cli", {"command": "capture screenshot fullscreen save"}, "Print salvo."),
     Intent("volume-up", _p(rf"{_UP} (?:o )?(?:volume|som)"),
            "omarchy_cli", {"command": "audio output volume raise"}, "Volume mais alto."),
     Intent("volume-down", _p(rf"{_DOWN} (?:o )?(?:volume|som)"),
@@ -108,6 +136,7 @@ def custom_intents(entries) -> tuple[list[Intent], list[str]]:
     """Build shortcuts from `[[intents.custom]]` entries; returns (intents, problems)."""
     intents: list[Intent] = []
     problems: list[str] = []
+    taken: dict[str, str] = {}
     for index, entry in enumerate(entries or [], 1):
         label = f"intents.custom #{index}"
         if not isinstance(entry, dict):
@@ -129,8 +158,15 @@ def custom_intents(entries) -> tuple[list[Intent], list[str]]:
         if not isinstance(reply, str):
             problems.append(f"{label}: 'reply' must be text")
             continue
-        phrases = "|".join(re.escape(normalize(s)) for s in says)
-        intents.append(Intent(f"custom-{index}", re.compile(phrases), tool, dict(args), reply, "custom"))
+        phrases = list(dict.fromkeys(normalize(s) for s in says))
+        duplicate = next((p for p in phrases if p in taken), None)
+        if duplicate:
+            problems.append(f"{label}: phrase {duplicate!r} is already used by {taken[duplicate]}")
+            continue
+        for phrase in phrases:
+            taken[phrase] = label
+        pattern = "|".join(re.escape(p) for p in phrases)
+        intents.append(Intent(f"custom-{index}", re.compile(pattern), tool, dict(args), reply, "custom"))
     return intents, problems
 
 
