@@ -21,7 +21,15 @@ speak = true      # false: a desktop notification only, no voice
 | abre o navegador (browser, chrome) | `omarchy launch browser` |
 | abre os arquivos / o gerenciador de arquivos | `omarchy launch files` |
 | fecha a janela (a janela atual, essa janela) | `hl.dsp.window.close()` |
+| próxima janela / janela anterior | `hl.dsp.window.cycle_next()` |
+| coloca (a janela) em tela cheia / tela cheia | `hl.dsp.window.fullscreen({ mode = "fullscreen" })` |
+| maximiza (a janela) | `hl.dsp.window.fullscreen({ mode = "maximized" })` |
+| deixa a janela flutuante | `hl.dsp.window.float({ action = "toggle" })` |
 | vai para a área de trabalho 3 (workspace, espaço; números 1 a 9, também por extenso) | focus workspace N |
+| próxima área de trabalho / área de trabalho anterior | focus workspace `m+1` / `m-1` |
+| abre / mostra / alterna o scratchpad | `hl.dsp.workspace.toggle_special("scratchpad")` |
+| tranca a tela / bloqueia o computador | `omarchy system lock` |
+| tira um print / captura a tela (inteira) | `omarchy capture screenshot fullscreen save` |
 | aumenta / abaixa o volume (o som) | `omarchy audio output volume raise` / `lower` |
 | muta / silencia o volume (o som, o áudio) | `omarchy audio output volume mute-toggle` |
 | aumenta / diminui o brilho | `omarchy brightness display +10%` / `10%-` |
@@ -45,7 +53,8 @@ reply = "Abrindo o Spotify."
 
 Your phrases win over the built-in ones. Only `launch_app`, `omarchy_cli` and `hypr_dispatch` are
 allowed as tools: no shell, typing, clipboard or tasks, because a misheard phrase must not reach
-anything that can do damage. A bad entry is ignored and reported by `omarchy-brain-voice doctor`.
+anything that can do damage. A bad entry, or a phrase already used by an earlier custom entry, is
+ignored and reported by `omarchy-brain-voice doctor`.
 
 ## What does not change
 

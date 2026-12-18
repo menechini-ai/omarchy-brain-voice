@@ -44,6 +44,25 @@ class BuiltinMatchTests(unittest.TestCase):
         self.check("fecha a janela", "hypr_dispatch", lua="hl.dsp.window.close()")
         self.check("vai para a área de trabalho 3", "hypr_dispatch", lua='hl.dsp.focus({ workspace = "3" })')
         self.check("vai pra workspace quatro", "hypr_dispatch", lua='hl.dsp.focus({ workspace = "4" })')
+        self.check("próxima área de trabalho", "hypr_dispatch", lua='hl.dsp.focus({ workspace = "m+1" })')
+        self.check("vai para a próxima área de trabalho", "hypr_dispatch", lua='hl.dsp.focus({ workspace = "m+1" })')
+        self.check("área de trabalho anterior", "hypr_dispatch", lua='hl.dsp.focus({ workspace = "m-1" })')
+        self.check("volta para a área de trabalho anterior", "hypr_dispatch", lua='hl.dsp.focus({ workspace = "m-1" })')
+        self.check("próxima janela", "hypr_dispatch", lua="hl.dsp.window.cycle_next()")
+        self.check("janela anterior", "hypr_dispatch", lua="hl.dsp.window.cycle_next({ next = false })")
+        self.check("coloca a janela em tela cheia", "hypr_dispatch",
+                   lua='hl.dsp.window.fullscreen({ mode = "fullscreen" })')
+        self.check("tela cheia", "hypr_dispatch", lua='hl.dsp.window.fullscreen({ mode = "fullscreen" })')
+        self.check("maximiza a janela", "hypr_dispatch", lua='hl.dsp.window.fullscreen({ mode = "maximized" })')
+        self.check("deixa a janela flutuante", "hypr_dispatch", lua='hl.dsp.window.float({ action = "toggle" })')
+        self.check("abre o scratchpad", "hypr_dispatch", lua='hl.dsp.workspace.toggle_special("scratchpad")')
+
+    def test_lock_and_screenshot(self):
+        self.check("tranca a tela", "omarchy_cli", command="system lock")
+        self.check("bloqueia o computador", "omarchy_cli", command="system lock")
+        self.check("tira um print", "omarchy_cli", command="capture screenshot fullscreen save")
+        self.check("tira uma captura de tela", "omarchy_cli", command="capture screenshot fullscreen save")
+        self.check("captura a tela inteira", "omarchy_cli", command="capture screenshot fullscreen save")
 
     def test_volume_and_brightness(self):
         self.check("aumenta o volume", "omarchy_cli", command="audio output volume raise")
@@ -60,7 +79,9 @@ class NearMissTests(unittest.TestCase):
         for phrase in ("abre o terminal e apaga tudo", "como eu abro o terminal", "não fecha a janela",
                        "fecha a janela do navegador", "abre o terminal do servidor de produção",
                        "o que acontece se eu fechar a janela", "sobe o volume e abre o navegador",
-                       "abre o terminal para rodar o deploy"):
+                       "abre o terminal para rodar o deploy", "tranca a tela e apaga tudo",
+                       "próxima janela do navegador", "maximiza o volume",
+                       "próxima área de trabalho nove", "captura a tela e manda por email"):
             self.assertIsNone(run(phrase), phrase)
 
     def test_bad_workspace_numbers_do_not_match(self):
@@ -107,6 +128,17 @@ class CustomIntentTests(unittest.TestCase):
         self.assertEqual(len(problems), len(bad))
         self.assertEqual(len(available), len(intents.BUILTIN))
 
+    def test_duplicate_custom_phrases_are_reported_and_the_first_wins(self):
+        first = {"say": "abre o spotify", "tool": "omarchy_cli",
+                 "args": {"command": "launch spotify"}, "reply": "Spotify."}
+        second = {"say": ["Abre o Spotify", "toca música"], "tool": "omarchy_cli",
+                  "args": {"command": "launch music"}, "reply": "Música."}
+        _, problems = intents.load(self.config(first, second))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("already used", problems[0])
+        self.assertEqual(run("abre o spotify", self.config(first, second))[1], {"command": "launch spotify"})
+        self.assertIsNone(run("toca música", self.config(first, second)))
+
     def test_the_default_config_has_no_custom_entries(self):
         available, problems = intents.load(Config())
         self.assertEqual((len(available), problems), (len(intents.BUILTIN), []))
@@ -119,6 +151,12 @@ class ExecutorIntegrationTests(unittest.TestCase):
         executor = Executor(Config(dry_run=True))
         samples = {"terminal": "abre o terminal", "browser": "abre o navegador", "files": "abre os arquivos",
                    "close-window": "fecha a janela", "workspace": "vai para a área de trabalho 2",
+                   "next-workspace": "próxima área de trabalho",
+                   "prev-workspace": "área de trabalho anterior",
+                   "next-window": "próxima janela", "prev-window": "janela anterior",
+                   "fullscreen": "coloca a janela em tela cheia", "maximize": "maximiza a janela",
+                   "float-window": "deixa a janela flutuante", "scratchpad": "abre o scratchpad",
+                   "lock": "tranca a tela", "screenshot": "tira um print",
                    "volume-up": "aumenta o volume", "volume-down": "abaixa o volume",
                    "volume-mute": "muta o volume", "brightness-up": "aumenta o brilho",
                    "brightness-down": "diminui o brilho"}
