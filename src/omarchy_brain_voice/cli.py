@@ -241,7 +241,7 @@ def cmd_doctor(args, config) -> int:
         print(f"  {_tick(False)} ignored: {problem}")
 
     print(_bold("\nhands"))
-    for tool in ("hyprctl", "omarchy", "wtype", "notify-send", "uwsm-app"):
+    for tool in ("hyprctl", "omarchy", "wtype", "ydotool", "notify-send", "uwsm-app"):
         print(f"  {_tick(bool(shutil.which(tool)))} {tool}")
     print(f"  shell tool: {'enabled' if config.allow_shell else 'disabled'}"
           f", {len(config.deny_patterns)} deny rules"

@@ -77,7 +77,7 @@ jobs:
       - name: Check Python and shell syntax
         run: |
           python -m compileall -q src tests tools
-          bash -n install.sh uninstall.sh share/install-paths.sh .githooks/pre-commit .githooks/pre-push
+          bash -n install.sh uninstall.sh share/install-paths.sh tools/bootstrap-claude-engine.sh .githooks/pre-commit .githooks/pre-push
       - name: Run offline regression suite
         run: python -m unittest discover -s tests -v
       - name: Build distribution

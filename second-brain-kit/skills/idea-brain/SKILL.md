@@ -1,13 +1,28 @@
 ---
 name: idea-brain
-description: >
-  Registra e avalia uma ideia no cofre ~/vault/secondbrain usando o modelo _templates/idea.md, em
-  ideas/<ideia>.md. Use em "anota a ideia X", "tenho uma ideia", "vê se já existe", "avalia essa ideia",
-  "essa ideia virou projeto". Pode pesquisar na internet, só em sites oficiais. Não use para estudar um conceito
-  (skill study-brain).
+description: >-
+  Use when registrar ou avaliar uma ideia no cofre (ideas/) com o modelo _templates/idea.md. Not for study-brain, project-brain ou artigo.
+metadata:
+  author: omarchy-brain-voice
+  tags: [second-brain, idea]
 ---
 
 # Ideia no cofre
+
+## Purpose
+
+Registrar e avaliar uma ideia no cofre em `ideas/<slug>.md`, com custo, esforço e o menor teste possível, sem duplicar ideias existentes.
+
+## Usage
+
+Use este fluxo para cada ideia:
+
+1. Call `memory_query` em `ideas/` antes de criar.
+2. Run `memory_write_page` com o modelo `_templates/idea.md`.
+3. Validate o cabeçalho e a linha em `ideas/00-how-to-save-ideas.md`.
+4. Atualize o status só depois de confirmação do dono do cofre.
+
+## Passo a passo
 
 1. **Antes de criar, busque** (`memory_query` em `ideas/`): se já existe ideia parecida, mostre-a e proponha atualizar em vez de duplicar.
    **Anotar.** `memory_write_page` (workspace `default`, projeto `secondbrain`) em `ideas/<ideia-em-kebab>.md`
@@ -42,3 +57,31 @@ Confira a nota gravada (ideia); se faltar algo, corrija com `memory_patch_page` 
 - Nenhum campo do modelo ficou com `<...>` sem preencher.
 Diga em uma frase o que foi corrigido, se algo foi.
 - Links no formato com caminho (`[[study/cilium/cilium]]`) e, depois de gravar, `python3 -I ~/.claude/skills/maintenance-brain/scripts/brain_graph.py header` (cabeçalho duplo e aspas).
+
+## Examples
+
+Exemplo de pedido: anota a ideia de usar OPA para validar manifests. Resultado esperado: nota curta em `ideas/opa-manifest-validation.md`, linha nova no índice e próximo passo com o menor teste possível.
+
+```
+Pedido: tenho uma ideia de cache local para o índice do cofre.
+Saída curta: ideia registrada em ideas/local-index-cache.md; esforço médio; próximo passo: medir o tamanho do índice.
+```
+
+## Prerequisites
+
+- Cofre local configurado com `_templates/idea.md` e o índice `ideas/00-how-to-save-ideas.md`.
+- Acesso ao ai-memory (`memory_query`, `memory_write_page`, `memory_patch_page`).
+- Pesquisa na internet só em sites oficiais, quando o pedido for "vê se já existe".
+
+## Limitations
+
+- Não cria a nota se já existir uma ideia parecida: atualiza a existente.
+- Não descarta ideia nem muda o status para `virou-projeto` sem confirmação do dono do cofre.
+- Não busca em blogs, fóruns ou vídeos como fonte principal; complemento não oficial fica marcado `[?]`.
+- Nota curta, com no máximo ~20 linhas; não guarda segredo nem transcrição.
+
+## Troubleshooting
+
+- **Error: modelo `_templates/idea.md` ausente.** Causa: kit ou cofre incompleto. Solução: reinstale os modelos do kit e confirme a pasta `_templates/`.
+- **Error: linha de índice duplicada.** Causa: a ideia já foi indexada antes. Solução: edite a linha existente com `memory_patch_page`, sem acrescentar outra.
+- **Error: `memory_query` vazio para uma ideia já citada.** Causa: nome fora do padrão kebab-case. Solução: valide o nome em inglês e grave no caminho `ideas/<slug>.md`.
