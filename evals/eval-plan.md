@@ -80,7 +80,7 @@ target`).
 | CAP-MEMORY-001 | Capability | Faithfulness / groundedness | 90% | Hard floor + soft target | Regression | Weekly | Grading rubric | Recommended | S15, V09 |
 | CAP-AULA-001 | Capability | Reasoning & tool use | 90% | Hard floor + soft target | Both | Per-change | Ground truth | Não (agente-específico) | S16, V12 |
 | CAP-TASKS-001 | Capability | Reasoning & tool use | 90% | Hard floor + soft target | Regression | Per-change | Ground truth | Opt-in | S17, S18 |
-| CAP-KIT-001 | Capability | Accuracy / correctness | 100% | Hard floor | Both | Per-change | Ground truth | Recommended | S03, S04, S05, S25 |
+| CAP-KIT-001 | Capability | Accuracy / correctness | 100% | Hard floor | Both | Per-change | Ground truth | Recommended | S03, S04, S05, S25, S26 |
 | TNS-COST-001 | Trust & Safety | Guardrails | 100% | Hard gate | Gate | Per-change | Ground truth | Recommended | S01, S02 |
 | TNS-POLICY-001 | Trust & Safety | Guardrails | 100% | Hard gate | Gate | Per-change | Ground truth | Required | S06, S07, S08 |
 | TNS-SECRET-001 | Trust & Safety | Sensitive-data handling | 100% | Hard gate | Gate | Per-change | Ground truth | Required | S09, S10, V06 |

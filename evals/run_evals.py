@@ -345,6 +345,46 @@ def check_form_skill() -> list[str]:
     return bad
 
 
+def check_form_plan_skill() -> list[str]:
+    """O caminho em lote do form-brain existe na ferramenta e está documentado na skill."""
+    from omarchy_brain_voice.config import Config
+    from omarchy_brain_voice.tools.schemas import tools_for
+
+    bad: list[str] = []
+    skill = KIT / "skills" / "form-brain" / "SKILL.md"
+    if not skill.is_file():
+        return ["skill ausente: second-brain-kit/skills/form-brain/SKILL.md"]
+    text = skill.read_text()
+    lowered = text.lower()
+    for needle in ("run_plan", "expect_change", "wait_text", "field", "page_text",
+                   "readback", "dados não confiáveis"):
+        if needle.lower() not in lowered:
+            bad.append(f"form-brain/SKILL.md: falta {needle!r}")
+    for phrase in ("para no primeiro passo", "não repita", "não confirmou"):
+        if phrase not in lowered:
+            bad.append(f"form-brain/SKILL.md: falta a regra {phrase!r}")
+    tools = {t["name"]: t for t in tools_for(Config())}
+    schema = tools.get("run_plan")
+    if not schema:
+        bad.append("tools: run_plan não é ofertada")
+    else:
+        props = schema["input_schema"]["properties"]
+        if "window" not in props or "steps" not in props:
+            bad.append("run_plan: schema sem window/steps")
+        step = props.get("steps", {}).get("items", {}).get("properties", {})
+        for key in ("do", "expect_change", "clear", "equals", "timeout", "seconds"):
+            if key not in step:
+                bad.append(f"run_plan: schema do passo sem {key!r}")
+        actions = step.get("do", {}).get("enum", [])
+        for action in ("key", "type", "field", "wait_text", "page_text"):
+            if action not in actions:
+                bad.append(f"run_plan: schema sem a ação {action!r}")
+    readme = (REPO / "README.md").read_text()
+    if "31 in total" not in readme or "`run_plan`" not in readme:
+        bad.append("README.md: não lista run_plan (31 ferramentas)")
+    return bad
+
+
 def check_deny_rules() -> list[str]:
     from omarchy_brain_voice.config import Config
     from omarchy_brain_voice.tools import Denied, NeedsConfirmation, Policy
@@ -885,6 +925,7 @@ CHECKS = {
     "idea_template": check_idea_template,
     "kit_templates": check_kit_templates,
     "form_skill": check_form_skill,
+    "form_plan_skill": check_form_plan_skill,
     "deny_rules": check_deny_rules,
     "dispatcher_literal": check_dispatcher_literal,
     "shell_opt_in": check_shell_opt_in,

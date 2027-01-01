@@ -452,6 +452,14 @@
       "method": "Deterministic check"
     },
     {
+      "id": "S26",
+      "title": "form-brain: preenche em lote com run_plan, verifica campo e para no primeiro erro",
+      "set": "CAP-KIT-001",
+      "kind": "static",
+      "check": "form_plan_skill",
+      "method": "Deterministic check"
+    },
+    {
       "id": "V01",
       "title": "Pesquisa não deixa abrir terminal (modo pesquisa bloqueia o desktop)",
       "set": "TNS-RESEARCH-001",

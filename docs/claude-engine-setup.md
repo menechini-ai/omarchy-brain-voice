@@ -99,6 +99,7 @@ Regras que o diagrama resume (todas conferidas no código ou nas skills):
 - Claude Code CLI, com login do plano (`claude` autenticado). Nunca usar chave de API paga.
 - Superwhisper (pacote `superwhisper-bin`) configurado em modo Offline, idioma português.
 - FFmpeg (`ffmpeg` e `ffplay`).
+- Preencher formulários em lote usa `run_plan` (só depende de foco e teclado; campos de navegador são conferidos por leitura exata via clipboard) e, opcionalmente, OCR de `wait_text` com `grim` + `tesseract`.
 - Para clicar e rolar a tela (`click_text`, roda do mouse): `ydotool` instalado
   (`sudo pacman -S ydotool`), o usuário no grupo `input`
   (`sudo usermod -aG input "$USER"`, depois sair e entrar de novo na sessão) e o

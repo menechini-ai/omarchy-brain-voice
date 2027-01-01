@@ -42,6 +42,8 @@ GATE_PAYLOADS = {
     "omarchy_help": {"query": GATE_MARKER, "topic": GATE_MARKER},
     "launch_app": {"app": GATE_MARKER, "url": f"https://{GATE_MARKER}"},
     "type_text": {"text": GATE_MARKER},
+    "run_plan": {"window": f"address:{GATE_MARKER}",
+                 "steps": [{"do": "type", "text": GATE_MARKER}]},
     "web_search": {"query": GATE_MARKER, "scope": GATE_MARKER},
     "close_search": {},
     "open_page": {"url": f"https://{GATE_MARKER}"},

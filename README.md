@@ -285,7 +285,7 @@ headphones or PipeWire echo cancellation first (an [example](share/echo-cancel.c
 
 ## Built-in Tools
 
-The Claude engine exposes these desktop tools to the model (30 in total, minus the ones a turn mode denies).
+The Claude engine exposes these desktop tools to the model (31 in total, minus the ones a turn mode denies).
 
 ### Windows and applications
 
@@ -307,6 +307,7 @@ The Claude engine exposes these desktop tools to the model (30 in total, minus t
 | `read_terminal` / `list_terminals` / `run_in_terminal` | Read, list and use tmux panes |
 | `watch_terminal` / `wait_for` | Wait until a command finishes or a condition holds |
 | `click_text` / `scroll` / `type_text` / `send_shortcut` | Drive an application by sight and keyboard |
+| `run_plan` | Run a batch of steps in one explicit window, verifying focus, pasted fields and screen changes; stops at the first failure |
 | `clipboard` | Read or write the clipboard |
 | `system_query` | Disk, memory, battery, network, audio, time and more |
 

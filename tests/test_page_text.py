@@ -221,6 +221,20 @@ class BrowserTypingTests(unittest.TestCase):
         ex._tool_send_shortcut.assert_called_once_with('CTRL', 'v', 'address:0x123')
         ex._shell.assert_not_called()
 
+    def test_wayland_browser_also_uses_exact_paste_with_targeted_shortcut(self):
+        ex = Executor(Config())
+        ex._window_geometry = mock.Mock(return_value=({'address':'0x123','class':'Google-chrome','xwayland':False}, ''))
+        ex._tool_send_shortcut = mock.Mock(return_value=Result(True, 'ok'))
+        ex._shell = mock.Mock()
+        def paste(text, shortcut, focused):
+            self.assertEqual(text, 'Pessoa Teste')
+            self.assertTrue(focused())
+            shortcut()
+        with mock.patch.object(page_text, 'paste_text', side_effect=paste):
+            self.assertTrue(ex._tool_type_text('Pessoa Teste').ok)
+        ex._tool_send_shortcut.assert_called_once_with('CTRL', 'v', 'address:0x123')
+        ex._shell.assert_not_called()
+
     def test_failed_paste_is_not_replayed_as_keystrokes(self):
         ex = Executor(Config())
         ex._window_geometry = mock.Mock(return_value=({'address':'0x123','class':'Google-chrome','xwayland':True}, ''))

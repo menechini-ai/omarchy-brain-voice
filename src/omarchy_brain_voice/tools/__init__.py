@@ -274,6 +274,132 @@ CLICK_UNAVAILABLE = (
     "can be clicked can also be reached with a key."
 )
 
+# --- plans: a whole section in one call ------------------------------------
+#
+# A form filled one model round trip per field took 16-26 turns and still
+# failed: focus slipped between calls, and OCR could not confirm what landed in
+# a field. A plan runs a list of steps inside one call, refocuses the target
+# window before each one, pastes exact text and reads browser text fields back
+# through the clipboard before going on. It stops at the first step that fails
+# or whose check does not hold, so the model gets the partial state and the
+# reason instead of a silent mess. Taken from openSkydive's run_plan idea.
+PLAN_MAX_STEPS = 40
+PLAN_WAIT_MAX = 10.0
+PLAN_WAIT_TEXT_DEFAULT = 4.0
+PLAN_WAIT_TEXT_MAX = 15.0
+PLAN_WAIT_POLL = 0.35
+PLAN_FIELD_TIMEOUT = 0.8
+PLAN_FOCUS_SETTLE = 0.06
+PLAN_INPUT_SETTLE = 0.06
+PLAN_CHANGE_SETTLE = 0.18
+PLAN_TEXT_REPORT_LIMIT = 8000
+PLAN_ACTIONS = ("key", "type", "click", "scroll", "wait", "wait_text", "field", "page_text")
+PLAN_STEP_KEYS = {"do", "key", "mods", "text", "clear", "equals", "timeout", "seconds",
+                  "direction", "amount", "button", "double", "expect_change"}
+BROWSER_CLASSES = {"google-chrome", "chromium", "brave-browser", "firefox"}
+
+
+def _is_browser_window(window: dict | None) -> bool:
+    cls = str((window or {}).get("class", "")).lower()
+    return cls.startswith("chrome-") or cls in BROWSER_CLASSES
+
+
+def _same_field_text(expected: str, actual: str) -> bool:
+    """Compare a pasted value with what the browser copied back from the field.
+
+    Chromium copies textarea content with CRLF and may add one trailing line
+    break; nothing else is normalised, so a truncated or missing value still
+    fails the check.
+    """
+    return actual.replace("\r\n", "\n").removesuffix("\n") == expected.replace("\r\n", "\n")
+
+
+def _describe_plan(args: dict) -> str:
+    """Policy-readable description of a plan: every step's payload survives."""
+    window = args.get("window", "")
+    steps = args.get("steps")
+    parts = []
+    if isinstance(steps, list):
+        for step in steps:
+            if not isinstance(step, dict):
+                parts.append(str(step))
+                continue
+            action = step.get("do", "?")
+            change = " (expect screen change)" if step.get("expect_change") else ""
+            if action == "key":
+                mods = step.get("mods", "")
+                parts.append(f"press {mods!r} {step.get('key', '')!r}{change}")
+            elif action == "type":
+                clear = " after CTRL+A" if step.get("clear") else ""
+                parts.append(f"type {step.get('text', '')!r}{clear}{change}")
+            elif action == "click":
+                kind = "double-click" if step.get("double") else "click"
+                parts.append(f"{kind} {step.get('button', 'left')} on {step.get('text', '')!r}{change}")
+            elif action == "scroll":
+                parts.append(f"scroll {step.get('direction', '')} x{step.get('amount', 1)}{change}")
+            elif action == "wait":
+                parts.append(f"wait {step.get('seconds', '')} seconds")
+            elif action == "wait_text":
+                timeout = step.get("timeout", PLAN_WAIT_TEXT_DEFAULT)
+                parts.append(f"wait for screen text {step.get('text', '')!r} up to {timeout} seconds")
+            elif action == "field":
+                if "equals" in step:
+                    parts.append(f"read focused field and check it equals {step['equals']!r}")
+                else:
+                    parts.append("read focused field")
+            elif action == "page_text":
+                parts.append("read exact page text")
+            else:
+                parts.append(f"{action} {step}")
+    if not parts:
+        return f"run plan in {window}: (no steps)"
+    return f"run plan in {window}: " + "; ".join(parts)
+
+
+def _plan_step_label(step: dict) -> str:
+    action = step.get("do", "?")
+    if action == "key":
+        mods = str(step.get("mods") or "")
+        key = str(step.get("key") or "")
+        label = f"press {mods + '+' if mods else ''}{key}"
+    elif action == "type":
+        text = str(step.get("text", ""))
+        shown = text if len(text) <= 60 else text[:57] + "..."
+        label = f"type {shown!r}" + (" after clear" if step.get("clear") else "")
+    elif action == "click":
+        kind = "double-click" if step.get("double") else "click"
+        label = f"{kind} {step.get('button', 'left')} on {str(step.get('text', ''))!r}"
+    elif action == "scroll":
+        label = f"scroll {step.get('direction', '')} x{step.get('amount', 1)}"
+    elif action == "wait":
+        label = f"wait {float(step.get('seconds', 1)):g}s"
+    elif action == "wait_text":
+        label = f"wait for screen text {str(step.get('text', ''))!r}"
+    elif action == "field":
+        label = "read focused field"
+        if "equals" in step:
+            label += f" (expect {step['equals']!r})"
+    elif action == "page_text":
+        label = "read page text"
+    else:
+        label = f"{action} {step}"
+    if step.get("expect_change"):
+        label += " [expect change]"
+    return label
+
+
+def _plan_failed(index: int, total: int, step: dict, reason: str, report: list[str]) -> "Result":
+    lines = [f"Step {index}/{total} ({_plan_step_label(step)}) failed: {reason}"]
+    if report:
+        lines.append("Completed before the failure:")
+        lines.extend("  " + line for line in report)
+    if index < total:
+        lines.append(f"Remaining steps ({total - index}) were not run. Inspect the window and "
+                     "adjust before retrying; do not repeat the failed step blindly.")
+    else:
+        lines.append("Inspect the window before retrying; do not repeat the step blindly.")
+    return Result(False, "\n".join(lines))
+
 
 def _layout_plan(layout: str, count: int) -> list[tuple[str, int]]:
     """Per pane after the first: (preselect direction, which pane to anchor on).
@@ -869,6 +995,8 @@ class Executor:
             return f'press {chord} in {args.get("window", "")}'
         if name == "type_text":
             return f'type {args.get("text", "")!r}'
+        if name == "run_plan":
+            return _describe_plan(args)
         if name == "hypr_query":
             return f'query hyprctl {args.get("kind", "")}'
         if name == "omarchy_help":
@@ -1537,9 +1665,7 @@ class Executor:
         window, why = self._window_geometry(target)
         if window is None:
             return Result(False, why)
-        browser = window.get("class", "").lower()
-        if not (browser.startswith("chrome-") or browser in {
-                "google-chrome", "chromium", "brave-browser", "firefox"}):
+        if not _is_browser_window(window):
             return Result(False, "target is not a recognized browser; use read_screen")
         if str((window.get("workspace") or {}).get("name")) not in self._visible_workspaces():
             return Result(False, "browser workspace is not visible; use reveal_window first")
@@ -1913,10 +2039,8 @@ class Executor:
 
     def _tool_type_text(self, text: str) -> Result:
         window, _ = self._window_geometry('activewindow')
-        browser = (window or {}).get('class', '').lower()
-        if window and window.get('xwayland') and (browser.startswith('chrome-') or browser in {
-                'google-chrome', 'chromium', 'brave-browser', 'firefox'}):
-            address = window['address']
+        if window and _is_browser_window(window):
+            address = str(window['address'])
             def focused():
                 current, _ = self._window_geometry('activewindow')
                 return bool(current and current.get('address') == address)
@@ -1926,12 +2050,286 @@ class Executor:
                     raise RuntimeError(result.output)
             try:
                 page_text.paste_text(text, paste_shortcut, focused)
-                return Result(True, 'Pasted text into the focused Xwayland browser; verify the field before submitting.')
+                return Result(True, 'Pasted text into the focused browser; verify the field before submitting.')
             except (OSError, RuntimeError, page_text.SelectionError) as exc:
                 return Result(False, str(exc))
         if not shutil.which("wtype"):
             return Result(False, "wtype is not installed")
         return self._shell(["wtype", "--", text])
+
+    # -- plans: several steps without a model turn between them --------------
+    def _validate_plan_step(self, step) -> str | None:
+        if not isinstance(step, dict):
+            return "each step must be an object"
+        unknown = set(step) - PLAN_STEP_KEYS
+        if unknown:
+            return f"unknown field(s) {', '.join(sorted(unknown))}"
+        action = step.get("do")
+        if action not in PLAN_ACTIONS:
+            return f"do must be one of {', '.join(PLAN_ACTIONS)}"
+        if "expect_change" in step and not isinstance(step["expect_change"], bool):
+            return "expect_change must be true or false"
+        if action == "key":
+            key = step.get("key")
+            if not isinstance(key, str) or not key.strip():
+                return "key step needs key"
+            mods = step.get("mods", "")
+            if not isinstance(mods, str):
+                return "mods must be a string"
+            if error := normalise_mods(mods)[1]:
+                return error
+            if error := normalise_key(key)[1]:
+                return error
+        elif action == "type":
+            text = step.get("text")
+            if not isinstance(text, str) or not text:
+                return "type step needs text"
+            if "clear" in step and not isinstance(step["clear"], bool):
+                return "clear must be true or false"
+        elif action == "click":
+            text = step.get("text")
+            if not isinstance(text, str) or not text.strip():
+                return "click step needs text (the visible label)"
+            if step.get("button", "left") not in YDOTOOL_BUTTONS:
+                return f"button must be one of {', '.join(YDOTOOL_BUTTONS)}"
+            if "double" in step and not isinstance(step["double"], bool):
+                return "double must be true or false"
+        elif action == "scroll":
+            if step.get("direction") not in SCROLL_SIGN:
+                return f"direction must be one of {', '.join(SCROLL_SIGN)}"
+            amount = step.get("amount", 1)
+            if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
+                return "amount must be a whole number of screens (1 or more)"
+        elif action == "wait":
+            seconds = step.get("seconds")
+            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) \
+                    or not (0 <= float(seconds) <= PLAN_WAIT_MAX):
+                return f"wait needs seconds between 0 and {PLAN_WAIT_MAX:g}"
+        elif action == "wait_text":
+            text = step.get("text")
+            if not isinstance(text, str) or not text.strip():
+                return "wait_text step needs text"
+            timeout = step.get("timeout", PLAN_WAIT_TEXT_DEFAULT)
+            if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) \
+                    or float(timeout) <= 0:
+                return "timeout must be a positive number of seconds"
+        elif action == "field":
+            if "equals" in step and not isinstance(step["equals"], str):
+                return "equals must be a string"
+        return None
+
+    def _validate_run_plan(self, window: str, steps: list) -> str | None:
+        if error := self._validate_read_page_text(window):
+            return error
+        if not isinstance(steps, list) or not steps:
+            return "steps must be a non-empty list"
+        if len(steps) > PLAN_MAX_STEPS:
+            return f"at most {PLAN_MAX_STEPS} steps per plan; split the work into smaller plans"
+        for index, step in enumerate(steps, 1):
+            if error := self._validate_plan_step(step):
+                return f"step {index}: {error}"
+        return None
+
+    @staticmethod
+    def _plan_capture_geometry(window: dict) -> tuple[str | None, str]:
+        try:
+            x, y = int(window["at"][0]), int(window["at"][1])
+            width, height = int(window["size"][0]), int(window["size"][1])
+        except (KeyError, IndexError, TypeError, ValueError):
+            return None, "could not read that window\'s geometry"
+        if width <= 0 or height <= 0:
+            return None, "could not read that window\'s geometry"
+        return f"{x},{y} {width}x{height}", ""
+
+    def _focus_plan_window(self, target: str) -> tuple[dict | None, str]:
+        window, why = self._window_geometry(target)
+        if window is None:
+            return None, why
+        workspace = str((window.get("workspace") or {}).get("name"))
+        if workspace not in self._visible_workspaces():
+            return None, (f"that window is on workspace {workspace}, which is not on screen; "
+                          "use reveal_window or focus its workspace first")
+        reference = "address:" + window["address"]
+        if window.get("focusHistoryID") != 0:
+            focused = self._dispatch_lua(f'hl.dsp.focus({{ window = {json.dumps(reference)} }})')
+            if not focused.ok:
+                return None, f"could not focus {reference}: {focused.output}"
+            time.sleep(PLAN_FOCUS_SETTLE)
+        active, active_why = self._window_geometry("activewindow")
+        if active is None or active.get("address") != window["address"]:
+            return None, ("could not confirm the plan window is active"
+                          + (f" ({active_why})" if active_why else ""))
+        return window, ""
+
+    def _read_focused_field(self, window: dict) -> Result:
+        """Exact value of the focused browser text field via select-all + copy."""
+        reference = "address:" + window["address"]
+
+        def still_focused():
+            active, _ = self._window_geometry("activewindow")
+            return bool(active and active.get("address") == window.get("address"))
+
+        if not still_focused():
+            return Result(False, "the plan window is no longer focused")
+
+        def select_and_copy():
+            selected = self._tool_send_shortcut("CTRL", "a", reference)
+            if not selected.ok:
+                raise page_text.SelectionError(selected.output)
+            time.sleep(PLAN_INPUT_SETTLE / 2)
+            copied = self._tool_send_shortcut("CTRL", "c", reference)
+            if not copied.ok:
+                raise page_text.SelectionError(copied.output)
+
+        try:
+            value = page_text.read_selection(select_and_copy, still_focused,
+                                             timeout=PLAN_FIELD_TIMEOUT, primary=False)
+        except page_text.SelectionError as exc:
+            return Result(False, str(exc))
+        self._tool_send_shortcut("", "Right", reference)  # collapse the selection
+        return Result(True, value)
+
+    def _plan_snapshot(self, window: dict) -> tuple[bytes | None, str]:
+        if not shutil.which("grim"):
+            return None, "grim is not installed"
+        if blocked := self._screen_unavailable():
+            return None, blocked
+        geometry, why = self._plan_capture_geometry(window)
+        if geometry is None:
+            return None, why
+        try:
+            shot = subprocess.run(["grim", "-g", geometry, "-"],
+                                  capture_output=True, timeout=15)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, f"screen capture failed: {exc}"
+        if shot.returncode != 0 or not shot.stdout:
+            return None, "screen capture produced nothing"
+        return shot.stdout, ""
+
+    def _plan_wait_text(self, window: dict, text: str, timeout: float) -> Result:
+        geometry, why = self._plan_capture_geometry(window)
+        if geometry is None:
+            return Result(False, why)
+        deadline = time.monotonic() + timeout
+        while True:
+            words, error = self._ocr_words(geometry)
+            if error:
+                return Result(False, error)
+            if self._find_phrase(words, text) is not None:
+                return Result(True, f"found {text!r} on screen")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return Result(False, f"waited {timeout:.1f}s and {text!r} did not appear in the window")
+            time.sleep(min(PLAN_WAIT_POLL, remaining))
+
+    def _plan_step(self, target: str, window: dict, step: dict) -> Result:
+        action = step["do"]
+        if action == "wait":
+            seconds = float(step.get("seconds", 1))
+            time.sleep(seconds)
+            return Result(True, f"waited {seconds:g}s")
+        if action == "key":
+            return self._tool_send_shortcut(step.get("mods", ""), step["key"], target)
+        if action == "type":
+            text = step["text"]
+            if step.get("clear"):
+                selected = self._tool_send_shortcut("CTRL", "a", target)
+                if not selected.ok:
+                    return selected
+                time.sleep(PLAN_INPUT_SETTLE)
+            if _is_browser_window(window):
+                def focused():
+                    active, _ = self._window_geometry("activewindow")
+                    return bool(active and active.get("address") == window.get("address"))
+
+                def paste_shortcut():
+                    result = self._tool_send_shortcut("CTRL", "v", target)
+                    if not result.ok:
+                        raise RuntimeError(result.output)
+
+                try:
+                    page_text.paste_text(text, paste_shortcut, focused)
+                except (OSError, RuntimeError, page_text.SelectionError) as exc:
+                    return Result(False, str(exc))
+                time.sleep(PLAN_INPUT_SETTLE)
+                readback = self._read_focused_field(window)
+                if not readback.ok:
+                    return Result(False, "could not verify the focused field after pasting: "
+                                         + readback.output)
+                if not _same_field_text(text, readback.output):
+                    return Result(False, f"field reads {readback.output!r} instead of {text!r}")
+                return Result(True, f"typed {text!r}; field verified")
+            typed = self._tool_type_text(text)
+            if not typed.ok:
+                return typed
+            return Result(True, f"typed {text!r} (not verified: exact field readback needs a browser)")
+        if action == "click":
+            return self._tool_click_text(step["text"], step.get("button", "left"),
+                                         bool(step.get("double")))
+        if action == "scroll":
+            return self._tool_scroll(step["direction"], step.get("amount", 1), target)
+        if action == "wait_text":
+            timeout = min(float(step.get("timeout", PLAN_WAIT_TEXT_DEFAULT)), PLAN_WAIT_TEXT_MAX)
+            return self._plan_wait_text(window, step["text"], timeout)
+        if action == "field":
+            read = self._read_focused_field(window)
+            if not read.ok:
+                return Result(False, f"could not read the focused field: {read.output}")
+            if "equals" in step and not _same_field_text(step["equals"], read.output):
+                return Result(False, f"field reads {read.output!r}, expected {step['equals']!r}")
+            return Result(True, f"field holds {read.output!r}")
+        if action == "page_text":
+            exact = self._exact_page_text(target)
+            if not exact.ok:
+                return exact
+            if len(exact.output) > PLAN_TEXT_REPORT_LIMIT:
+                return Result(True, exact.output[:PLAN_TEXT_REPORT_LIMIT]
+                              + f"\n… [page text cut at {PLAN_TEXT_REPORT_LIMIT} characters]")
+            return exact
+        return Result(False, f"unknown step action {action!r}")
+
+    def _tool_run_plan(self, window: str, steps: list) -> Result:
+        if error := self._validate_run_plan(window, steps):
+            return Result(False, error)
+        started = time.monotonic()
+        first, why = self._focus_plan_window(window)
+        if first is None:
+            return Result(False, f"plan not started: {why}")
+        target = "address:" + first["address"]
+        report: list[str] = []
+        total = len(steps)
+        for index, step in enumerate(steps, 1):
+            current, why = self._focus_plan_window(window)
+            if current is None:
+                return _plan_failed(index, total, step, f"focus failed: {why}", report)
+            target = "address:" + current["address"]
+            before = None
+            if step.get("expect_change"):
+                before, why = self._plan_snapshot(current)
+                if before is None:
+                    return _plan_failed(index, total, step,
+                                        f"could not capture the window before the step: {why}", report)
+            result = self._plan_step(target, current, step)
+            if not result.ok:
+                return _plan_failed(index, total, step, result.output, report)
+            if step.get("expect_change"):
+                time.sleep(PLAN_CHANGE_SETTLE)
+                after, why = self._plan_snapshot(current)
+                if after is None:
+                    return _plan_failed(index, total, step,
+                                        "the step ran, but the window could not be captured "
+                                        f"to verify a change: {why}", report)
+                if before == after:
+                    return _plan_failed(index, total, step,
+                                        "the window showed no change after the step; it may not "
+                                        "have reached the application", report)
+                result = Result(True, (result.output + "; window changed").lstrip("; "))
+            report.append(f"{index}. {_plan_step_label(step)} — {result.output}")
+        elapsed = time.monotonic() - started
+        return Result(True, "\n".join([
+            f"Plan complete in {target} ({total} step(s), {elapsed:.1f}s).",
+            *report,
+        ]))
 
     def _tool_run_shell(self, command: str) -> Result:
         if not self.config.allow_shell:

@@ -86,6 +86,7 @@ Confira a nota gravada (estudo, fonte ou plano); se faltar algo, corrija com `me
 - `fontes` com título, link e data de acesso (nada de "docs" solto).
 - Pelo menos 1 link `[[nota]]` para uma nota que existe (é o que liga a nota no grafo do Obsidian). Sem parente óbvio, linke o mapa (`study/00-study-map`) ou o estudo de origem.
 - Nenhum campo do modelo ficou com `<...>` sem preencher.
+- Leia de volta o arquivo gravado (cabeçalho e trechos mudados); retorno de ferramenta não prova o conteúdo. Se uma edição falhar no meio, preserve o que já foi gravado e corrija só o que falta.
 Diga em uma frase o que foi corrigido, se algo foi.
 
 ## Origem de cada afirmação (conceito do grafo de conhecimento)
