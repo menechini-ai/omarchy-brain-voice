@@ -1,16 +1,28 @@
 ---
 name: study-brain
-description: >
-  Transforma uma fonte (link, artigo, vídeo, paper, PDF) ou um conceito pedido ("estuda X", "traz o
-  conceito de X da internet", "o que é X", "aprofunda", "o que eu já estudei sobre X") em nota de estudo
-  no cofre ~/vault/secondbrain, sempre nos modelos _templates/study.md (conceito), source.md (fonte) e
-  study-plan.md ("estudar X depois"). Grava com as ferramentas memory_* do ai-memory (projeto
-  secondbrain). Não use para ideias (skill idea-brain) nem para aula guiada em conversa.
+description: >-
+  Use when estudar uma fonte ou conceito e gravar nota em study/ com os modelos _templates/study.md, source.md ou study-plan.md. Not for idea-brain ou article-brain.
+metadata:
+  author: omarchy-brain-voice
+  tags: [second-brain, study]
 ---
 
 # Estudo no cofre
 
 O cofre não é depósito de transcrições: guarda a conclusão e o ponteiro, nunca o texto bruto.
+
+## Purpose
+
+Transformar uma fonte ou um conceito em nota de estudo durável em `study/`, nos modelos de `_templates/`, com fontes oficiais e incertezas marcadas.
+
+## Usage
+
+Use o estudo para consolidar um conceito por arquivo:
+
+1. Call `memory_query` em `study/` antes de criar qualquer nota.
+2. Run WebFetch/WebSearch em fontes oficiais e leia a fonte inteira em blocos.
+3. Validate o modelo `_templates/study.md`, as fontes e os links `[[nota]]`.
+4. Grave com `memory_write_page` ou atualize com `memory_patch_page` e responda curto.
 
 ## Onde cada coisa mora
 - `study/<area>/<conceito>.md`: conceito, modelo `_templates/study.md` (longa e aprofundada: 120 a 300 linhas, com resumo curto no topo).
@@ -82,3 +94,31 @@ Diga em uma frase o que foi corrigido, se algo foi.
 - Depois de gravar: `python3 -I ~/.claude/skills/maintenance-brain/scripts/brain_graph.py header` (cabeçalho duplo, aspas, `<...>`) e `graph` (links sem destino, nomes repetidos). O cabeçalho duplo do ai-memory se junta com a skill `review-brain`.
 - Sintaxe Obsidian (skill `obsidian-markdown`): wikilink em propriedade do cabeçalho sempre entre aspas; o link resolve pelo nome do arquivo e não pelo alias (`[[nota|alias]]`); em tabela escreva `[[nota\|alias]]`; aviso de "não testado" pode ser callout `> [!warning]`. Painéis de notas por propriedade: skill `obsidian-bases` (`study/00-study-dashboard.base`).
 - Rascunho longo, `[?]` para resolver ou comando para conferir contra a página: skill `review-brain` (agente Haiku para o rascunho, `source_check.py` para a conferência literal).
+
+## Examples
+
+Exemplo de pedido: estuda Cilium Network Policies. Resultado esperado: nota em `study/cilium/cilium-network-policies.md`, fontes oficiais com data de acesso e links para os conceitos ligados.
+
+```
+Pedido: o que eu já estudei sobre SPIRE?
+Saída curta: o estudo de SPIRE está consolidado em study/spire/spire.md; a próxima fonte recomendada é a página oficial de attestation.
+```
+
+## Prerequisites
+
+- Cofre local configurado com os modelos `_templates/study.md`, `source.md` e `study-plan.md`.
+- Acesso ao ai-memory (`memory_query`, `memory_write_page`, `memory_patch_page`).
+- Pesquisa em fontes oficiais (WebSearch/WebFetch) ou arquivo local para ler a fonte de verdade.
+
+## Limitations
+
+- Não guarda transcrição, PDF nem vídeo; guarda conclusão e ponteiro.
+- Não inventa autor, data, número nem saída de comando; incerteza fica com `[?]`.
+- Não cria nota duplicada: se o conceito existe, atualiza o arquivo existente.
+- Não escreve nota de aula nem escolhe o que estudar depois; isso fica para a `professora` e para o planejamento.
+
+## Troubleshooting
+
+- **Error: fonte não pôde ser lida.** Causa: link quebrado, paywall ou PDF sem texto. Solução: diga o que falhou e não invente conteúdo.
+- **Error: dois conceitos no mesmo arquivo.** Causa: pedido agrupou tecnologias independentes. Solução: valide e separe um arquivo por conceito antes de gravar.
+- **Error: contradição entre fontes.** Causa: a fonte nova discorda da nota existente. Solução: registre as duas posições com fonte e data, sem trocar o texto em silêncio.

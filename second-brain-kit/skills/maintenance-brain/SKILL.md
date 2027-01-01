@@ -1,17 +1,38 @@
 ---
 name: maintenance-brain
-description: >
-  Manutenção do segundo cérebro (cofre ~/vault/secondbrain + wiki ai-memory): checagem diária rápida e,
-  quando pedido, rotina semanal, mensal e trimestral. Use em "manutenção do cofre", "revisão diária",
-  "como está o cofre", "limpa o inbox", "tem nota velha ou duplicada?", "faz a faxina do segundo cérebro".
-  Só LÊ e propõe; nunca apaga, move nem sobrescreve sem o "pode" do dono do cofre. Não use para estudar
-  (study-brain), anotar ideia (idea-brain) ou escrever artigo (article-brain).
+description: >-
+  Use when o dono do cofre pede manutenção, revisão diária, limpeza do inbox ou notas antigas e duplicadas. Not for study-brain, idea-brain ou article-brain.
+metadata:
+  author: omarchy-brain-voice
+  tags: [second-brain, maintenance]
 ---
 
 # Manutenção do cofre
 
 Objetivo: o cofre continuar útil, não virar cemitério de notas. A checagem diária é curta e barata:
 só leitura, relatório de até 10 linhas, e propostas numeradas com uma recomendação. Nada muda sem "pode".
+
+## Purpose
+
+Fazer a manutenção do cofre e do wiki somente em leitura, com checagem diária rápida e rotinas semanal, mensal e trimestral.
+
+## Usage
+
+Use o cofre sem alterar nada sem o "pode" do dono:
+
+1. Call `memory_status` e `memory_lint` para ver a saúde do wiki.
+2. Run os scripts de leitura em `scripts/` com `python3 -I` (ou `run_script`, quando o harness oferecer).
+3. Validate os achados no relatório e proponha ações numeradas.
+4. Nunca apague, mova nem reescreva nota sem autorização explícita.
+
+## Available Scripts
+
+Execute os scripts abaixo com `python3 -I <script> <modo>`; se o harness suportar `run_script`, use `run_script` com os mesmos argumentos.
+
+| Script | Modos | Uso |
+| --- | --- | --- |
+| `scripts/brain_graph.py` | `graph`, `header`, `confidence`, `metrics` | Mapa do grafo, cabeçalho duplo e números do cofre. |
+| `scripts/brain_check.py` | `dup`, `quality`, `secrets` | Duplicatas, nota de qualidade e auditoria de segredos. |
 
 ## Regras fixas (vêm do CLAUDE.md e do mapa do cofre)
 - Nunca apagar, mover nem sobrescrever sem pedir. Mudar nota existente: `memory_patch_page`.
@@ -78,3 +99,32 @@ Sem problemas: uma linha só, "Cofre em dia", e pare.
 - Marcar `helpful`/`not_helpful`/`stale`/`wrong` em massa ou sem ter lido a nota: cada marca vale por uma nota que alguém realmente usou ou conferiu.
 - Pesquisar na internet ou gastar subagentes nesta rotina.
 - Escrever "tudo certo" sem ter rodado as checagens: se uma ferramenta falhar, diga qual falhou.
+
+## Examples
+
+Exemplo de pedido: como está o cofre? Resultado esperado: relatório curto com saúde, inbox, fila de estudo e problemas numerados com a ação recomendada.
+
+```
+Cofre: 2 problemas. Wiki: 48 páginas, lint ok. Inbox: 1 item, mais velho 9 dias.
+1. Inbox com item vencido -> recomendo mover para tasks/list.md
+Aplico o 1? (diga quais)
+```
+
+## Prerequisites
+
+- Cofre local e wiki ai-memory acessíveis, com as ferramentas `memory_*` disponíveis.
+- `python3` com biblioteca padrão para `scripts/brain_graph.py` e `scripts/brain_check.py`.
+- Nenhuma internet ou chave de API é necessária para a rotina.
+
+## Limitations
+
+- Só lê e propõe: nunca apaga, move ou sobrescreve sem o "pode" do dono do cofre.
+- Não roda `memory_forget_sweep`, `memory_delete_page` nem `memory_consolidate` sem pedido.
+- Não pesquisa na internet nem gasta subagentes nesta rotina.
+- Se uma ferramenta falhar, o relatório deve dizer qual falhou; não afirma "tudo certo" sem rodar as checagens.
+
+## Troubleshooting
+
+- **Error: `memory_status` indisponível.** Causa: servidor MCP do ai-memory parado. Solução: reinicie o servidor e rode a checagem de novo antes de relatar.
+- **Error: script retorna "cofre não encontrado".** Causa: caminho do cofre errado ou ausente. Solução: passe `--vault <caminho>` ou ajuste `~/vault/secondbrain`.
+- **Error: `memory_lint` com avisos.** Causa: notas antigas, órfãs ou marcadas com `stale`/`wrong`. Solução: inclua os itens no relatório com a correção proposta, sem aplicar sem permissão.

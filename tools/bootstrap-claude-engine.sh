@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Prepara um notebook novo para o Omarchy Brain Voice com o motor `claude`.
-# Faz o que o install.sh NÃO faz: vozes, modelos (com conferência de sha256),
-# configuração inicial e, se pedido, as skills e o CLAUDE.md pessoais.
-# Não sobrescreve nada que já exista. Depois, rode ./install.sh.
-#
+# Cria vozes e modelos (com conferência de sha256), configuração inicial e, se
+# pedido, skills e CLAUDE.md pessoais. O install.sh chama este script quando as
+# vozes ainda faltam. Não sobrescreve nada que já exista. Depois, rode ./install.sh.
 # Uso: tools/bootstrap-claude-engine.sh [--dry-run] [--prefix DIR] [--personal DIR]
 #                                      [--skip-venvs] [--skip-models]
 # Documento completo: docs/claude-engine-setup.md
@@ -25,10 +24,12 @@ while (( $# > 0 )); do
     --personal) PERSONAL="${2:?--personal pede um diretório}"; shift 2 ;;
     --skip-venvs) SKIP_VENVS=1; shift ;;
     --skip-models) SKIP_MODELS=1; shift ;;
-    -h|--help) sed -n '2,10p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,8p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 1 ;;
   esac
 done
+
+source "$SOURCE/share/install-paths.sh"
 
 step() { printf '\033[1;34m::\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*"; }
@@ -62,12 +63,30 @@ ok "python $(python3 --version | cut -d' ' -f2), prefixo: $PREFIX"
 (( DRY )) && ok "modo --dry-run: nada será criado"
 
 # --- ambientes de voz ------------------------------------------------------
+venv_has_pkgs() {  # dir pacote...
+  local dir="$1"; shift
+  [[ -x "$dir/bin/python" ]] || return 1
+  local pkg
+  for pkg in "$@"; do
+    "$dir/bin/python" -m pip show "${pkg%%==*}" >/dev/null 2>&1 || return 1
+  done
+}
+
 make_venv() {  # nome pacotes...
   local name="$1"; shift
   local dir="$PREFIX/$name"
-  if [[ -x "$dir/bin/python" ]]; then ok "$name já existe, mantido"; return; fi
+  if venv_has_pkgs "$dir" "$@"; then ok "$name já existe, mantido"; return; fi
+  if [[ -e "$dir" ]]; then
+    warn "$name incompleto; recriando"
+    run rm -rf "$dir"
+  fi
   run python3 -m venv "$dir"
   run "$dir/bin/pip" install --quiet "$@"
+  if (( ! DRY )) && ! venv_has_pkgs "$dir" "$@"; then
+    warn "$name: instalação dos pacotes falhou; removendo o ambiente incompleto"
+    rm -rf "$dir"
+    return 1
+  fi
 }
 
 if (( SKIP_VENVS )); then
@@ -136,12 +155,19 @@ if [[ -n "$PERSONAL" ]]; then
     warn "sem pasta skills/ em $PERSONAL"
   fi
   if [[ -d "$PERSONAL/vault-templates" ]]; then
-    VAULT="${HOME}/vault/secondbrain/_templates"
-    run mkdir -p "$VAULT"
-    for f in "$PERSONAL"/vault-templates/*.md; do
-      [[ -e "$VAULT/$(basename "$f")" ]] && continue
-      run cp "$f" "$VAULT/"; ok "modelo $(basename "$f") copiado"
-    done
+    VAULT="$(vault_path_from_config "$CONFIGDIR/config.toml")"
+    if [[ -z "$VAULT" ]]; then
+      ok "vault desativado no config.toml; modelos do cofre não copiados"
+    elif [[ -d "$VAULT" ]]; then
+      run mkdir -p "$VAULT/_templates"
+      for f in "$PERSONAL"/vault-templates/*.md; do
+        [[ -e "$f" ]] || continue
+        [[ -e "$VAULT/_templates/$(basename "$f")" ]] && continue
+        run cp "$f" "$VAULT/_templates/"; ok "modelo $(basename "$f") copiado"
+      done
+    else
+      warn "cofre não encontrado em $VAULT; ajuste [claude].vault ou crie o cofre e rode de novo"
+    fi
   fi
   if [[ ! -f "$PERSONAL/CLAUDE.md" && -f "$PERSONAL/CLAUDE.example.md" ]]; then
     warn "kit público: copie $PERSONAL/CLAUDE.example.md para ~/.claude/CLAUDE.md e troque <SEU_NOME>"
@@ -162,7 +188,7 @@ step "próximos passos (manuais)"
 cat <<EOF
    1. Restaure o cofre (~/vault/secondbrain) e instale o ai-memory; a voz usa memory = true.
    2. Entre no Claude Code com o login do plano (nunca com chave de API paga).
-   3. Rode: ./install.sh    (responda y ao serviço e ao atalho; n aos extras)
+   3. Rode: ./install.sh    (ele oferece criar vozes/modelos se faltarem; responda y ao serviço e ao atalho; n aos extras)
    4. systemctl --user start omarchy-brain-voice
    5. omarchy-brain-voice doctor
    6. omarchy-brain-voice listen say "pesquisa o que é Cilium em duas frases"

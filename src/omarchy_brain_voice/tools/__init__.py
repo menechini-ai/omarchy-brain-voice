@@ -268,7 +268,8 @@ YDOTOOL_BUTTONS = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}
 CLICK_UNAVAILABLE = (
     "clicking needs ydotool, which is not set up on this machine. Hyprland can "
     "move the pointer but has no click dispatcher. Tell the user to run: "
-    "sudo pacman -S ydotool && sudo systemctl enable --now ydotoold. "
+    "sudo pacman -S ydotool && sudo usermod -aG input $USER, then log out and "
+    "back in and run: systemctl --user enable --now ydotool. "
     "Until then, drive the app with send_shortcut instead — most things that "
     "can be clicked can also be reached with a key."
 )

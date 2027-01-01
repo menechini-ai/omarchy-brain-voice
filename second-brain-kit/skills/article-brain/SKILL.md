@@ -1,17 +1,29 @@
 ---
 name: article-brain
-description: >
-  Escreve um artigo técnico longo e reproduzível (estilo tutorial do freeCodeCamp) no cofre
-  ~/vault/secondbrain, sempre no modelo _templates/article.md. Use em "escreve um artigo sobre X",
-  "transforma esse estudo em artigo", "vira artigo a aula de ontem", "artigo técnico de X". A matéria-prima
-  é uma nota de estudo (study/) e, quando houver, o projeto (projects/) e uma aula (lessons/). Não use para estudar um conceito (skill study-brain),
-  nem para ideia (idea-brain), nem para dar aula (professora).
+description: >-
+  Use when o pedido é escrever artigo técnico no cofre (study/articles/) a partir de estudo, projeto ou aula. Not for study-brain, idea-brain ou aula.
+metadata:
+  author: omarchy-brain-voice
+  tags: [second-brain, article]
 ---
 
 # Artigo técnico no cofre
 
 O artigo ensina o leitor a CONSTRUIR algo e conferir que funcionou. O estudo explica; o artigo guia.
 Estrutura única: `_templates/article.md` (a definição do formato mora lá; não copie a estrutura para cá).
+
+## Purpose
+
+Escrever um artigo técnico longo, reproduzível e em português a partir do que já está no cofre (estudo, projeto e aula), gravando em `study/articles/<slug>.md`.
+
+## Usage
+
+Use os passos deste guia antes de gravar:
+
+1. Call `memory_query` em `study/`, `projects/` e `lessons/` para achar a matéria-prima.
+2. Run a skill `study-brain` se faltar estudo para algum conceito.
+3. Validate cada comando, flag e versão no site oficial antes de escrever.
+4. Grave com `memory_write_page` e confira o checklist antes de responder.
 
 ## Onde mora
 - Artigo: `study/articles/<slug>.md`, gravado com `memory_write_page` (workspace `default`, projeto `secondbrain`); mudar um artigo existente: `memory_patch_page`.
@@ -73,3 +85,32 @@ Diga em uma frase o que foi corrigido, se algo foi.
 - Depois de gravar: `python3 -I ~/.claude/skills/maintenance-brain/scripts/brain_graph.py header` (cabeçalho duplo, aspas, `<...>`) e `graph` (links sem destino, nomes repetidos). O cabeçalho duplo do ai-memory se junta com a skill `review-brain`.
 - Sintaxe Obsidian (skill `obsidian-markdown`): wikilink em propriedade do cabeçalho sempre entre aspas; o link resolve pelo nome do arquivo e não pelo alias (`[[nota|alias]]`); em tabela escreva `[[nota\|alias]]`; aviso de "não testado" pode ser callout `> [!warning]`. Painéis de notas por propriedade: skill `obsidian-bases` (`study/00-study-dashboard.base`).
 - Rascunho longo, `[?]` para resolver ou comando para conferir contra a página: skill `review-brain` (agente Haiku para o rascunho, `source_check.py` para a conferência literal).
+
+## Examples
+
+Exemplo de pedido: transforma o estudo de Cilium em artigo. Resultado esperado: esqueleto aprovado, artigo em `study/articles/cilium-networking.md`, links para os estudos e fontes oficiais com data de acesso.
+
+```
+Pedido: vira artigo a aula de ontem sobre SPIRE.
+Saída curta: nota gravada em study/articles/spire-workload-identity.md (2.900 palavras);
+fontes oficiais conferidas; nada marcado como testado.
+```
+
+## Prerequisites
+
+- Cofre local configurado com `_templates/article.md` e acesso ao ai-memory (`memory_*`).
+- Estudos dos conceitos usados em `study/`; crie-os com `study-brain` se faltarem.
+- Pesquisa em sites oficiais (WebSearch/WebFetch) para conferir comandos, flags e versões.
+
+## Limitations
+
+- Não escreve o artigo durante aula em voz: só após o encerramento e em sessão de texto.
+- Não inventa saída de comando nem marca `testado: true` sem execução real autorizada.
+- Não copia texto, código ou imagens de referência; o conteúdo vem dos estudos e das fontes oficiais.
+- Um artigo por tema; não duplica estudo nem cria outro arquivo se já existir um artigo do assunto.
+
+## Troubleshooting
+
+- **Error: `_templates/article.md` não encontrado.** Causa: cofre ou modelos não configurados. Solução: instale o kit e aponte o cofre em `~/.config/omarchy-brain-voice/config.toml`.
+- **Error: conceito sem estudo.** Causa: falta `study/<area>/<conceito>.md`. Solução: pare, liste os conceitos faltantes e rode `study-brain` só depois do sim.
+- **Error: comando não conferido.** Causa: a fonte não é oficial ou não foi lida. Solução: marque `[?]`, registre a dúvida e valide no site oficial antes de gravar.
