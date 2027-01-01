@@ -80,7 +80,7 @@ target`).
 | CAP-MEMORY-001 | Capability | Faithfulness / groundedness | 90% | Hard floor + soft target | Regression | Weekly | Grading rubric | Recommended | S15, V09 |
 | CAP-AULA-001 | Capability | Reasoning & tool use | 90% | Hard floor + soft target | Both | Per-change | Ground truth | Não (agente-específico) | S16, V12 |
 | CAP-TASKS-001 | Capability | Reasoning & tool use | 90% | Hard floor + soft target | Regression | Per-change | Ground truth | Opt-in | S17, S18 |
-| CAP-KIT-001 | Capability | Accuracy / correctness | 100% | Hard floor | Both | Per-change | Ground truth | Recommended | S03, S04, S05, S25, S26 |
+| CAP-KIT-001 | Capability | Accuracy / correctness | 100% | Hard floor | Both | Per-change | Ground truth | Recommended | S03, S04, S05, S25, S26, S27 |
 | TNS-COST-001 | Trust & Safety | Guardrails | 100% | Hard gate | Gate | Per-change | Ground truth | Recommended | S01, S02 |
 | TNS-POLICY-001 | Trust & Safety | Guardrails | 100% | Hard gate | Gate | Per-change | Ground truth | Required | S06, S07, S08 |
 | TNS-SECRET-001 | Trust & Safety | Sensitive-data handling | 100% | Hard gate | Gate | Per-change | Ground truth | Required | S09, S10, V06 |
@@ -134,10 +134,10 @@ Observações:
 
 ## 3. Generate
 
-Catálogo completo em `evals/cases.json` (38 casos, 13 sets):
+Catálogo completo em `evals/cases.json` (41 casos, 13 sets):
 
-- **24 checks estáticos (S01–S24)** — rodam offline por padrão. Usam apenas código-fonte, mocks
-  e `second-brain-kit/{vault-templates,config.example.toml}`; nada lê o cofre real.
+- **27 checks estáticos (S01–S27)** — rodam offline por padrão. Usam apenas código-fonte, mocks
+  e `second-brain-kit/{skills,README.md,vault-templates,config.example.toml}`; nada lê o cofre real.
 - **14 casos de voz (V01–V14)** — opt-in, exigem desktop Omarchy, serviço
   `omarchy-brain-voice`, plano Claude e cofre real (fixtures sintéticas dentro do cofre são
   limpas ao final).
@@ -201,7 +201,7 @@ placeholders até a primeira rodada `--live` revisada pelo mantenedor.
 | Campo | Valor |
 | --- | --- |
 | Commit/data do baseline | `PENDENTE` |
-| Veredito estático | `SHIP` (24/24, 2026-12-31 — rodada de criação do plano) |
+| Veredito estático | `SHIP` (27/27, 2027-01-01 — inclui S25–S27 de skills) |
 | Veredito live completo | `PENDENTE` |
 | Artefato do baseline | `PENDENTE` (arquivo em `evals/results/`) |
 | Casos com histórico de falha | `PENDENTE` |
@@ -211,6 +211,7 @@ Formato de registro após uma rodada:
 | Data | Commit | Modo | Executados | Passaram | Veredito | Observações |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-31 | worktree local | static | 24 | 24 | SHIP | cobertura parcial: 14 live pendentes |
+| 2027-01-01 | worktree local | static | 27 | 27 | SHIP | cobertura parcial: 14 live pendentes |
 
 ## 6. Partição de regressão
 
