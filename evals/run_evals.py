@@ -783,7 +783,7 @@ def check_research_permissions() -> list[str]:
 
 
 def check_aula_consent_permissions() -> list[str]:
-    from omarchy_brain_voice import aula, sessao
+    from omarchy_brain_voice import sessao
     from omarchy_brain_voice import claude_engine as ce
 
     bad: list[str] = []

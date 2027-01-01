@@ -1,9 +1,7 @@
 ---
 name: form-brain
 description: >-
-  Use when preencher, revisar ou enviar formulário no navegador — candidatura de vaga,
-  inscrição, cadastro — com campos de texto, escolha, upload e perguntas abertas, usando o
-  currículo e o perfil local sem inventar respostas. Not for study-brain, idea-brain, project-brain ou article-brain.
+  Use when preencher ou revisar formulário no navegador com currículo e perfil locais, sem inventar dados. Not for study-brain ou article-brain.
 metadata:
   author: omarchy-brain-voice
   tags: [second-brain, forms, career]
@@ -94,7 +92,13 @@ Tipos e como tratar:
 - Se der erro de validação, volte à seção e corrija. Se o resultado for incerto (página carregando/timeout), releia antes de qualquer novo clique: nunca envie duas vezes.
 - No fim, diga em uma frase o que foi preenchido e se o envio apareceu. Não grave a candidatura no cofre sem o usuário pedir.
 
-## Exemplo: candidatura de vaga
+## Examples
+
+```text
+Pedido: preenche esta candidatura para mim.
+Revisão: 8 campos preenchidos; 2 derivados do currículo; 2 respostas pendentes (pretensão e início).
+Ação: aguardar as respostas e a confirmação "Posso enviar?" antes de clicar em Enviar candidatura.
+```
 
 Vaga fictícia “Analista de Infraestrutura” com campos: Nome, E-mail, Telefone, LinkedIn, Currículo (upload), “Anos de experiência com Kubernetes”, “Por que você quer esta vaga?”, “Pretensão salarial”, “Disponibilidade para início”, “Declaro que as informações são verdadeiras”, botão “Enviar candidatura”.
 
@@ -115,9 +119,23 @@ Vaga fictícia “Analista de Infraestrutura” com campos: Nome, E-mail, Telefo
 - Não preencha nem envie formulário de terceiros sem pedido do usuário; não crie conta nem aceite contrato/termo no lugar dele.
 - Uma candidatura por vez; não abra outra aba nem outro formulário no meio.
 
+## Prerequisites
+
+- Navegador com o formulário aberto e janela controlável pelo Hyprland (`hypr_query`, `hypr_dispatch`).
+- Cofre local com `projects/career/resume.md` e, se existir, `projects/career/application-profile.md`.
+- Ferramentas de desktop e leitura (`read_page_text`, `read_screen`, `type_text`, `send_shortcut`, `wait_for`); `click_text` exige `ydotool`, serviço ativo e usuário no grupo `input`.
+- Confirmação explícita do usuário antes de enviar o formulário.
+
 ## Limitations
 
 - Não há leitura de DOM/árvore de acessibilidade: o agente vê texto da página e OCR, e infere tipos de campo pelo rótulo e comportamento. Widgets customizados (dropdowns com busca, editores rich-text, calendário, upload, CAPTCHA) podem exigir o usuário.
 - Sem `ydotool`, clique e roda do mouse não funcionam; teclado resolve a maior parte, mas não tudo. `click_text` só existe com ydotool instalado, grupo `input` e `ydotool.service` ativo.
 - Estado marcado de checkbox/radio pode ser difícil de confirmar por OCR; quando não der para ler, diga que não confirmou e peça conferência.
 - A skill não substitui o usuário em declaração legal, dado sensível, senha/2FA nem decisão de enviar.
+
+## Troubleshooting
+
+- **Error: currículo ou perfil ausente.** Causa: `resume.md`/`application-profile.md` não existe no cofre. Solução: pare antes de digitar, diga o que falta e peça o texto do currículo ou o arquivo no cofre; não complete com suposição.
+- **Error: foco da janela não confirmado.** Causa: `hypr_query` retorna outra janela ou `read_page_text` mudou o foco. Solução: foque a janela com `hypr_dispatch`, confirme com `kind: "activewindow"` e só então use `type_text`.
+- **Error: `click_text` indisponível.** Causa: `ydotool` não instalado, `ydotool.service` parado ou usuário fora do grupo `input`. Solução: use teclado (`Tab`, setas, `space`, `Return`); se o campo só responder a clique, peça ajuda ao usuário.
+- **Error: validação do formulário com mensagem incerta.** Causa: erro fora da tela ou OCR ambíguo. Solução: releia a página inteira, corrija só o campo indicado e nunca reenvie antes de confirmar o resultado.
