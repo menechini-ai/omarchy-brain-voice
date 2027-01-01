@@ -384,13 +384,14 @@ gates are described in [`evals/eval-plan.md`](evals/eval-plan.md).
 
 ```sh
 python tools/check_quality.py --all          # ruff, bandit, vulture, pyright (pinned versions)
+shellcheck -x install.sh uninstall.sh share/install-paths.sh tools/bootstrap-claude-engine.sh .githooks/pre-commit .githooks/pre-push
 python tools/check_public_files.py --staged  # what you are about to commit
 python tools/check_public_files.py --history # every past commit
 gitleaks git --redact --no-banner .          # secret scan, also run in CI
 ```
 
-CI runs lint, tests on Python 3.11 and 3.14, gitleaks and the privacy check on every push and pull
-request. The project follows gitflow: branch from `develop` into `feature/<topic>` and open a pull
+CI runs ShellCheck, lint, tests on Python 3.11 and 3.14, gitleaks and the privacy check on every
+push and pull request. The project follows gitflow: branch from `develop` into `feature/<topic>` and open a pull
 request; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation

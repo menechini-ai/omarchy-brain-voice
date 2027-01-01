@@ -53,6 +53,15 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14'
+      - name: Install ShellCheck 0.12.0 (checksum pinned)
+        run: |
+          curl -sSfL -o shellcheck.tar.xz https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz
+          echo "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754  shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf shellcheck.tar.xz
+          sudo install -m 755 shellcheck-v0.12.0/shellcheck /usr/local/bin/shellcheck
+      - name: Shell lint
+        run: |
+          shellcheck -x install.sh uninstall.sh share/install-paths.sh tools/bootstrap-claude-engine.sh .githooks/pre-commit .githooks/pre-push
       - name: Install uv (runs the pinned tools through uvx)
         run: python -m pip install uv
       - name: Lint, security and dead-code gate

@@ -149,7 +149,7 @@ if [[ -n "$PERSONAL" ]]; then
     for skill in "$PERSONAL"/skills/*/; do
       name="$(basename "$skill")"
       if [[ -e "$CLAUDEDIR/skills/$name" ]]; then ok "skill $name já existe, mantida"
-      else run cp -r "${skill%/}" "$CLAUDEDIR/skills/$name"; ok "skill $name copiada"; fi
+      else run cp -R "${skill%/}" "$CLAUDEDIR/skills/$name"; ok "skill $name copiada"; fi
     done
   else
     warn "sem pasta skills/ em $PERSONAL"
