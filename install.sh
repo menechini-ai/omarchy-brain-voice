@@ -158,17 +158,17 @@ SKILLS_PLUGIN="$PREFIX/skills-plugin"
 mkdir -p "$SKILLS_PLUGIN/.claude-plugin" "$SKILLS_PLUGIN/skills"
 printf '%s\n' '{"name": "brain-skills", "version": "1.0.0", "description": "Brain skills for the voice agent"}' \
   > "$SKILLS_PLUGIN/.claude-plugin/plugin.json"
-# A lista vem de [claude].skills no config.toml; sem a chave, valem as quatro skills do cofre.
+# A lista vem de [claude].skills no config.toml; sem a chave, valem as skills padrão do cofre.
 SKILLS_LIST=$(python3 - "$CONFIGDIR/config.toml" <<'PY' 2>/dev/null || true
 import sys, tomllib
 try:
     cfg = tomllib.load(open(sys.argv[1], "rb"))
 except (OSError, ValueError):
     cfg = {}
-print(*cfg.get("claude", {}).get("skills", ["study-brain", "project-brain", "idea-brain", "article-brain"]))
+print(*cfg.get("claude", {}).get("skills", ["study-brain", "project-brain", "idea-brain", "article-brain", "form-brain"]))
 PY
 )
-[[ -n "$SKILLS_LIST" ]] || SKILLS_LIST="study-brain project-brain idea-brain article-brain"
+[[ -n "$SKILLS_LIST" ]] || SKILLS_LIST="study-brain project-brain idea-brain article-brain form-brain"
 for skill in $SKILLS_LIST; do
   if [[ -f "$HOME/.claude/skills/$skill/SKILL.md" ]]; then
     ln -sfn "$HOME/.claude/skills/$skill" "$SKILLS_PLUGIN/skills/$skill"

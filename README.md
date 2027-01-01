@@ -102,7 +102,7 @@ See [Sessions](docs/sessions.md).
 - **Two-step summary**: every 40 heard lines a partial summary extracts decisions, actions, open questions and risks; the final summary merges them without repeating
 - **Evidence time**: each item ends with the time of the line that supports it
 - **Recovery**: an interrupted session is summarized on the next start; unchecked items from the last notes are listed when a session opens
-- **Vault integration**: notes go to `meetings/` and `interviews/` using the templates in the vault; the kit brings skills for study, ideas, projects and articles
+- **Vault integration**: notes go to `meetings/` and `interviews/` using the templates in the vault; the kit brings skills for study, ideas, projects, articles and forms (including job applications reviewed before submit)
 
 ### Background tasks
 

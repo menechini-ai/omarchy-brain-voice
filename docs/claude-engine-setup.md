@@ -178,10 +178,12 @@ Depois de mudar o arquivo à mão: `systemctl --user restart omarchy-brain-voice
 
 ## 6. Skills e regras pessoais
 
-O agente de voz carrega só as skills listadas em `[claude].skills` (padrão: quatro), por um plugin de links
+O agente de voz carrega só as skills listadas em `[claude].skills` (padrão: cinco), por um plugin de links
 (`~/.local/share/omarchy-brain-voice/skills-plugin`, criado pelo `install.sh`):
-`study-brain`, `project-brain`, `idea-brain`, `article-brain` (o plugin se chama `brain-skills`, então o agente
-as chama como `brain-skills:study-brain`).
+`study-brain`, `project-brain`, `idea-brain`, `article-brain`, `form-brain` (o plugin se chama `brain-skills`, então o agente
+as chama como `brain-skills:study-brain`). A `form-brain` preenche formulários no navegador (por exemplo,
+candidatura de vaga) usando o currículo e o perfil privados em `projects/career/` do cofre, e só envia depois
+de revisão e confirmação explícita.
 Elas e o `~/.claude/CLAUDE.md` precisam existir no notebook novo ANTES do `./install.sh`;
 sem elas o instalador avisa e a voz fica sem a skill. Regra de pesquisa atual: só a
 pesquisa do próprio agente (WebSearch/WebFetch), nunca janela de navegador.
