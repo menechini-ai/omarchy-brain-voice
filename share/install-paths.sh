@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by install/uninstall before any destructive filesystem operation.
 validate_install_prefix() {
   if [[ $EUID -eq 0 ]]; then

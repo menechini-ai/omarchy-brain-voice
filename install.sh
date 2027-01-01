@@ -29,6 +29,7 @@ PLUGINDIR="$HOME/.config/omarchy/plugins"
 CONFIGDIR="$HOME/.config/omarchy-brain-voice"
 UNITDIR="$HOME/.config/systemd/user"
 SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=share/install-paths.sh
 source "$SOURCE/share/install-paths.sh"
 validate_install_prefix "$PREFIX" "$SOURCE"
 
@@ -88,8 +89,8 @@ fi
 # --- files -----------------------------------------------------------------
 step "installing to $PREFIX"
 mkdir -p "$PREFIX" "$BINDIR" "$CONFIGDIR"
-rm -rf "$PREFIX/src" "$PREFIX/bin" "$PREFIX/share" "$PREFIX/omarchy" "$PREFIX/.venv"
-cp -r "$SOURCE/src" "$SOURCE/bin" "$SOURCE/share" "$SOURCE/omarchy" "$PREFIX/"
+rm -rf "${PREFIX:?}/src" "${PREFIX:?}/bin" "${PREFIX:?}/share" "${PREFIX:?}/omarchy" "${PREFIX:?}/.venv"
+cp -R "$SOURCE/src" "$SOURCE/bin" "$SOURCE/share" "$SOURCE/omarchy" "$PREFIX/"
 touch "$PREFIX/.omarchy-brain-voice-install"
 chmod +x "$PREFIX/bin/omarchy-brain-voice"
 ln -sf "$PREFIX/bin/omarchy-brain-voice" "$BINDIR/omarchy-brain-voice"
@@ -191,7 +192,7 @@ elif ask "install ydotool so the assistant can click and scroll? (pacman + input
     pacman_install ydotool || warn "ydotool was not installed; clicks stay unavailable"
   fi
   if command -v ydotool >/dev/null 2>&1; then
-    if ! id -nG | tr ' ' '\n' | grep -qx input; then
+    if ! id -nG | tr ' ' '\n' | grep -Fx input >/dev/null; then
       echo "   adding $USER to the input group (needed to reach /dev/uinput)"
       sudo usermod -aG input "$USER" || warn "could not add $USER to the input group; run: sudo usermod -aG input $USER"
     fi
@@ -219,8 +220,8 @@ echo
 step "desktop integration"
 if [[ -d "$HOME/.config/omarchy" ]] && ask "install the bar widget plugin?"; then
   mkdir -p "$PLUGINDIR"
-  rm -rf "$PLUGINDIR/voice.indicator"
-  cp -r "$SOURCE/plugin/voice.indicator" "$PLUGINDIR/"
+  rm -rf "${PLUGINDIR:?}/voice.indicator"
+  cp -R "$SOURCE/plugin/voice.indicator" "$PLUGINDIR/"
   echo "   installed to $PLUGINDIR"
   if command -v omarchy >/dev/null && omarchy bar put voice.indicator --section right >/dev/null 2>&1; then
     echo "   placed on the bar, right section"
@@ -235,8 +236,8 @@ fi
 if [[ -d "$HOME/.config/omarchy" ]] && ask "install the orb, transcript and settings panels?"; then
   mkdir -p "$PLUGINDIR"
   for panel in voice.orb voice.transcript voice.settings; do
-    rm -rf "$PLUGINDIR/$panel"
-    cp -r "$SOURCE/plugin/$panel" "$PLUGINDIR/"
+    rm -rf "${PLUGINDIR:?}/$panel"
+    cp -R "$SOURCE/plugin/$panel" "$PLUGINDIR/"
     if command -v omarchy >/dev/null && omarchy plugin enable "$panel" >/dev/null 2>&1; then
       echo "   $panel installed and enabled"
     else

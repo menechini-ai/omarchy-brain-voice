@@ -42,3 +42,6 @@ dist/
 
 # Graphify: local code graph, regenerated on demand (see GRAPH_REPORT.md)
 graphify-out/
+
+# SkillEvaluator local benchmark output
+reports/
