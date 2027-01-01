@@ -194,6 +194,33 @@ class PlanTypingTests(PlanTestCase):
         self.assertEqual(order[:2], [("CTRL", "a"), ("CTRL", "v")])
         self.sleep.assert_any_call(PLAN_INPUT_SETTLE)
 
+    def test_trailing_newline_in_a_textarea_still_verifies(self):
+        for expected, actual in (("Fim\n", "Fim\r\n"), ("Fim\n", "Fim\n\n"),
+                                 ("Fim", "Fim\r\n")):
+            with self.subTest(expected=expected, actual=actual):
+                self.ex._read_focused_field.return_value = Result(True, actual)
+                with mock.patch.object(page_text, "paste_text",
+                                       side_effect=lambda text, paste, focused: paste()):
+                    result = self.run_type(expected)
+                self.assertTrue(result.ok, result.output)
+
+    def test_field_value_without_the_expected_newline_is_still_a_mismatch(self):
+        self.ex._read_focused_field.return_value = Result(True, "Fim")
+        with mock.patch.object(page_text, "paste_text",
+                               side_effect=lambda text, paste, focused: paste()):
+            result = self.run_type("Fim\n")
+        self.assertFalse(result.ok)
+        self.assertIn("field reads 'Fim' instead of 'Fim\\n'", result.output)
+
+    def test_huge_misread_page_text_is_previewed_not_dumped(self):
+        self.ex._read_focused_field.return_value = Result(True, "linha\n" * 2000)
+        with mock.patch.object(page_text, "paste_text",
+                               side_effect=lambda text, paste, focused: paste()):
+            result = self.run_type("SenhaTeste")
+        self.assertFalse(result.ok)
+        self.assertLess(len(result.output), 1000)
+        self.assertIn("chars)", result.output)
+
     def test_field_mismatch_stops_the_plan_and_preserves_partial_state(self):
         self.ex._read_focused_field.return_value = Result(True, "Pessoa Test")
         with mock.patch.object(page_text, "paste_text",

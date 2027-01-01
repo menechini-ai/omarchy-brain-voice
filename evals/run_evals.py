@@ -357,7 +357,10 @@ def check_form_plan_skill() -> list[str]:
     text = skill.read_text()
     lowered = text.lower()
     for needle in ("run_plan", "expect_change", "wait_text", "field", "page_text",
-                   "readback", "dados não confiáveis"):
+                   "readback", "dados não confiáveis", "input type=date",
+                   "validação nativa", "somente leitura", "rich/binary",
+                   "campo focado", "campos condicionais", "senha", "read_screen",
+                   "autofocus", "balão"):
         if needle.lower() not in lowered:
             bad.append(f"form-brain/SKILL.md: falta {needle!r}")
     for phrase in ("para no primeiro passo", "não repita", "não confirmou"):

@@ -494,6 +494,10 @@ class MatchingLinesTests(unittest.TestCase):
     def test_an_empty_query_matches_nothing(self):
         self.assertEqual(_matching_lines("anything at all", ""), "")
 
+    def test_accented_query_matches_ocr_without_accents(self):
+        line = "Validagao concluida — dados aceitos"
+        self.assertIn(line, _matching_lines(line, "Validação concluída"))
+
 
 class OfferedToolsTests(unittest.TestCase):
     def test_the_shell_tool_is_not_offered_when_it_is_off(self):

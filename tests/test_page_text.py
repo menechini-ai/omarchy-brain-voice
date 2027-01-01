@@ -48,7 +48,7 @@ class SelectionTests(unittest.TestCase):
     def test_rich_regular_clipboard_is_not_overwritten(self):
         self.formats += b'text/html\n'
         copy = mock.Mock()
-        with self.assertRaises(page_text.SelectionError):
+        with self.assertRaisesRegex(page_text.SelectionError, "clipboard has rich data"):
             page_text.read_selection(copy, lambda: True, primary=False)
         copy.assert_not_called()
         self.assertEqual(self.writes, [])
@@ -181,8 +181,9 @@ class PasteTests(unittest.TestCase):
     def test_paste_refuses_rich_clipboard_without_touching_it(self):
         self.formats = b'image/png\n'
         paste = mock.Mock()
-        with self.assertRaisesRegex(page_text.SelectionError, 'rich/binary'):
+        with self.assertRaisesRegex(page_text.SelectionError, 'rich/binary') as caught:
             page_text.paste_text('text', paste, lambda: True)
+        self.assertIn("ask the user", str(caught.exception))
         paste.assert_not_called()
         self.assertEqual(self.writes, [])
 

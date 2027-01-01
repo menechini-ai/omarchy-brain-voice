@@ -54,6 +54,15 @@ valem para qualquer skill que opere ferramentas ou grave notas:
   declaração legal; ação externa irreversível só depois da revisão e de um "pode" explícito.
 - **Falha explícita em vez de chute.** Quando não houver como ler ou confirmar, diga o que não foi
   confirmado e peça decisão; não complete lacuna com suposição.
+- **Controles especiais e foco inicial têm outro comportamento.** Autofocus, data, senha, somente
+  leitura, overlay e campos condicionais mudam foco, tabulação e leitura; observe o comportamento
+  real e confira na tela em vez de assumir que são campos de texto comuns.
+- **Mudança não é sucesso.** `expect_change` (ou um `ok` de envio) só prova que algo mudou; a
+  validação nativa pode ter bloqueado a ação e mostrado um balão. Mensagens transitórias podem
+  sumir antes da leitura: decida pelo estado/navegação/foco e por uma releitura, não só por ela.
+- **Não destrua estado do usuário para completar a tarefa.** Área de transferência rica, seleção
+  ou aba aberta pertencem ao usuário; se a ferramenta recusar para preservá-los, peça um passo
+  simples ao usuário em vez de limpar por conta própria.
 
 Cada skill deve adaptar essas regras ao seu domínio em vez de copiar texto genérico.
 

@@ -19,6 +19,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, quote_plus, urlparse
@@ -95,6 +96,53 @@ def _required_hits(word_count: int) -> int:
     one misread letter is worse than the occasional near-miss.
     """
     return word_count if word_count <= 3 else word_count - 1
+
+
+def _fold_ocr(text: str) -> str:
+    """Lowercase and strip accents so OCR's "Validagao" meets "Validação"."""
+    return (unicodedata.normalize("NFKD", text)
+            .encode("ascii", "ignore").decode("ascii").lower())
+
+
+def _ocr_tokens(text: str) -> list[str]:
+    return [token for token in re.split(r"\W+", _fold_ocr(text)) if token]
+
+
+def _one_edit_apart(left: str, right: str) -> bool:
+    """True when two tokens differ by at most one inserted, deleted or substituted letter."""
+    if left == right:
+        return True
+    if abs(len(left) - len(right)) > 1:
+        return False
+    if len(left) == len(right):
+        return sum(a != b for a, b in zip(left, right)) <= 1
+    shorter, longer = (left, right) if len(left) < len(right) else (right, left)
+    i = j = 0
+    skipped = False
+    while i < len(shorter) and j < len(longer):
+        if shorter[i] == longer[j]:
+            i += 1
+            j += 1
+        elif skipped:
+            return False
+        else:
+            skipped = True
+            j += 1
+    return True
+
+
+def _ocr_word_present(wanted: str, tokens: list[str]) -> bool:
+    for token in tokens:
+        if wanted in token:
+            return True
+        # Longer words tolerate one OCR misread letter; short words stay exact.
+        if len(wanted) >= 7 and _one_edit_apart(wanted, token):
+            return True
+    return False
+
+
+def _ocr_hits(wanted: list[str], tokens: list[str]) -> int:
+    return sum(1 for word in wanted if _ocr_word_present(word, tokens))
 # --- terminals, through tmux ------------------------------------------------
 #
 # A terminal used to be a picture: grim the window, run tesseract, hope. That
@@ -309,9 +357,19 @@ def _same_field_text(expected: str, actual: str) -> bool:
 
     Chromium copies textarea content with CRLF and may add one trailing line
     break; nothing else is normalised, so a truncated or missing value still
-    fails the check.
+    fails the check. A value the caller explicitly ends with a newline keeps
+    that newline: the extra break is only tolerated after the expected text.
     """
-    return actual.replace("\r\n", "\n").removesuffix("\n") == expected.replace("\r\n", "\n")
+    want = expected.replace("\r\n", "\n")
+    got = actual.replace("\r\n", "\n")
+    return got == want or got == want + "\n"
+
+
+def _preview_text(value: str, limit: int = 200) -> str:
+    """Safe repr for error reports: never dump a whole page copied by mistake."""
+    if len(value) <= limit:
+        return repr(value)
+    return f"{value[:limit - 1]!r}… ({len(value)} chars)"
 
 
 def _describe_plan(args: dict) -> str:
@@ -608,14 +666,13 @@ def _matching_lines(text: str, query: str, context: int = 1) -> str:
     per-minute budget. When the question is "what is the price" the answer is
     one line, and sending the other ninety costs the user a turn.
     """
-    wanted = [w for w in re.split(r"\W+", query.lower()) if w]
+    wanted = _ocr_tokens(query)
     lines = text.splitlines()
     if not wanted or not lines:
         return ""
     keep: set[int] = set()
     for index, line in enumerate(lines):
-        lowered = line.lower()
-        hits = sum(1 for w in wanted if w in lowered)
+        hits = _ocr_hits(wanted, _ocr_tokens(line))
         if hits >= _required_hits(len(wanted)):
             keep.update(range(max(0, index - context),
                               min(len(lines), index + context + 1)))
@@ -1548,7 +1605,7 @@ class Executor:
         "US and Iran trade strikes" still finds the headline when tesseract read
         "trade" as "frade".
         """
-        wanted = [w for w in re.split(r"\W+", query.lower()) if w]
+        wanted = _ocr_tokens(query)
         if not wanted or not words:
             return None
         best_score, best_span = 0.0, None
@@ -1558,8 +1615,8 @@ class Executor:
                 run = words[start:start + length]
                 if not run:
                     continue
-                text = " ".join(w["text"].lower() for w in run)
-                hits = sum(1 for w in wanted if w in text)
+                tokens = _ocr_tokens(" ".join(w["text"] for w in run))
+                hits = _ocr_hits(wanted, tokens)
                 # Every word has to be there, give or take one for a long phrase
                 # that OCR has mangled. Accepting half of them meant a two-word
                 # target passed on a single word: asked for "Files changed" on a
@@ -2257,7 +2314,8 @@ class Executor:
                     return Result(False, "could not verify the focused field after pasting: "
                                          + readback.output)
                 if not _same_field_text(text, readback.output):
-                    return Result(False, f"field reads {readback.output!r} instead of {text!r}")
+                    return Result(False,
+                                  f"field reads {_preview_text(readback.output)} instead of {text!r}")
                 return Result(True, f"typed {text!r}; field verified")
             typed = self._tool_type_text(text)
             if not typed.ok:
@@ -2276,7 +2334,8 @@ class Executor:
             if not read.ok:
                 return Result(False, f"could not read the focused field: {read.output}")
             if "equals" in step and not _same_field_text(step["equals"], read.output):
-                return Result(False, f"field reads {read.output!r}, expected {step['equals']!r}")
+                return Result(False,
+                              f"field reads {_preview_text(read.output)}, expected {step['equals']!r}")
             return Result(True, f"field holds {read.output!r}")
         if action == "page_text":
             exact = self._exact_page_text(target)
