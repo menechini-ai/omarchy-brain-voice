@@ -345,6 +345,77 @@ def check_form_skill() -> list[str]:
     return bad
 
 
+def check_form_plan_skill() -> list[str]:
+    """O caminho em lote do form-brain existe na ferramenta e está documentado na skill."""
+    from omarchy_brain_voice.config import Config
+    from omarchy_brain_voice.tools.schemas import tools_for
+
+    bad: list[str] = []
+    skill = KIT / "skills" / "form-brain" / "SKILL.md"
+    if not skill.is_file():
+        return ["skill ausente: second-brain-kit/skills/form-brain/SKILL.md"]
+    text = skill.read_text()
+    lowered = text.lower()
+    for needle in ("run_plan", "expect_change", "wait_text", "field", "page_text",
+                   "readback", "dados não confiáveis", "input type=date",
+                   "validação nativa", "somente leitura", "rich/binary",
+                   "campo focado", "campos condicionais", "senha", "read_screen",
+                   "autofocus", "balão", "textarea", "combobox", "autocomplete",
+                   "readonly", "disabled"):
+        if needle.lower() not in lowered:
+            bad.append(f"form-brain/SKILL.md: falta {needle!r}")
+    for phrase in ("para no primeiro passo", "não repita", "não confirmou"):
+        if phrase not in lowered:
+            bad.append(f"form-brain/SKILL.md: falta a regra {phrase!r}")
+    tools = {t["name"]: t for t in tools_for(Config())}
+    schema = tools.get("run_plan")
+    if not schema:
+        bad.append("tools: run_plan não é ofertada")
+    else:
+        props = schema["input_schema"]["properties"]
+        if "window" not in props or "steps" not in props:
+            bad.append("run_plan: schema sem window/steps")
+        step = props.get("steps", {}).get("items", {}).get("properties", {})
+        for key in ("do", "expect_change", "clear", "equals", "timeout", "seconds"):
+            if key not in step:
+                bad.append(f"run_plan: schema do passo sem {key!r}")
+        actions = step.get("do", {}).get("enum", [])
+        for action in ("key", "type", "field", "wait_text", "page_text"):
+            if action not in actions:
+                bad.append(f"run_plan: schema sem a ação {action!r}")
+    readme = (REPO / "README.md").read_text()
+    if "31 in total" not in readme or "`run_plan`" not in readme:
+        bad.append("README.md: não lista run_plan (31 ferramentas)")
+    return bad
+
+
+def check_kit_skill_recovery() -> list[str]:
+    """As skills do kit releem o que gravaram e preservam o trabalho parcial."""
+    bad: list[str] = []
+    for name in ("study-brain", "project-brain", "idea-brain", "article-brain",
+                 "review-brain", "maintenance-brain"):
+        path = KIT / "skills" / name / "SKILL.md"
+        if not path.is_file():
+            bad.append(f"skill ausente: second-brain-kit/skills/{name}/SKILL.md")
+            continue
+        text = path.read_text().lower()
+        if "de volta" not in text and "releia o trecho" not in text:
+            bad.append(f"{name}/SKILL.md: não manda reler o que foi gravado")
+        if not any(phrase in text for phrase in (
+            "preserve o que já foi gravado", "diga o que já foi verificado",
+            "rode só o que falta",
+        )):
+            bad.append(f"{name}/SKILL.md: não manda preservar o parcial e seguir só do que falta")
+    readme = (KIT / "README.md").read_text().lower()
+    for phrase in ("padrões reutilizáveis", "leia de volta antes de afirmar",
+                   "pare no primeiro erro e preserve o parcial",
+                   "confirmação não se herda", "controles especiais e foco inicial",
+                   "mudança não é sucesso", "não destrua estado do usuário"):
+        if phrase not in readme:
+            bad.append(f"second-brain-kit/README.md: falta o padrão {phrase!r}")
+    return bad
+
+
 def check_deny_rules() -> list[str]:
     from omarchy_brain_voice.config import Config
     from omarchy_brain_voice.tools import Denied, NeedsConfirmation, Policy
@@ -885,6 +956,8 @@ CHECKS = {
     "idea_template": check_idea_template,
     "kit_templates": check_kit_templates,
     "form_skill": check_form_skill,
+    "form_plan_skill": check_form_plan_skill,
+    "kit_skill_recovery": check_kit_skill_recovery,
     "deny_rules": check_deny_rules,
     "dispatcher_literal": check_dispatcher_literal,
     "shell_opt_in": check_shell_opt_in,

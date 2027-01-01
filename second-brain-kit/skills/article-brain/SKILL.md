@@ -77,6 +77,7 @@ Confira a nota gravada (artigo); se faltar algo, corrija com `memory_patch_page`
 - Cada conceito do artigo aponta para o seu estudo; desenho, decisões e ordem de montagem batem com o projeto (nada inventado); comandos vêm da documentação e dos labs oficiais do projeto.
 - Pelo menos 1 link `[[nota]]` para uma nota que existe (é o que liga a nota no grafo do Obsidian). Sem parente óbvio, linke o mapa (`study/00-study-map`) ou o estudo de origem.
 - Nenhum campo do modelo ficou com `<...>` sem preencher.
+- Leia de volta o arquivo gravado (cabeçalho e trechos mudados); retorno de ferramenta não prova o conteúdo. Se uma edição falhar no meio, preserve o que já foi gravado e corrija só o que falta.
 Diga em uma frase o que foi corrigido, se algo foi.
 
 ## Origem de cada afirmação (conceito do grafo de conhecimento)

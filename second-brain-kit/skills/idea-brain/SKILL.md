@@ -55,6 +55,7 @@ Confira a nota gravada (ideia); se faltar algo, corrija com `memory_patch_page` 
 - A ideia tem a sua linha em "Ideias registradas" de `ideas/00-how-to-save-ideas.md` (sem ela, o `brain_graph.py graph` a lista como "sem link de entrada").
 - Pelo menos 1 link `[[nota]]` para uma nota que existe (é o que liga a nota no grafo do Obsidian). Sem parente óbvio, linke o mapa (`study/00-study-map`) ou o estudo de origem.
 - Nenhum campo do modelo ficou com `<...>` sem preencher.
+- Leia de volta a nota gravada e a linha do índice; retorno de ferramenta não prova o conteúdo. Se uma edição falhar no meio, preserve o que já foi gravado e corrija só o que falta.
 Diga em uma frase o que foi corrigido, se algo foi.
 - Links no formato com caminho (`[[study/cilium/cilium]]`) e, depois de gravar, `python3 -I ~/.claude/skills/maintenance-brain/scripts/brain_graph.py header` (cabeçalho duplo e aspas).
 

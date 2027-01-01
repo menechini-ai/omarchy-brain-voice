@@ -62,6 +62,7 @@ Confira os arquivos gravados e corrija antes de responder:
 - Cabeçalho completo conforme o modelo: `title`, `id` (`project.<slug>` para a visão geral; único), `created` e `updated` (data de hoje), `abstract` e `tags` com pelo menos 1 item.
 - Pelo menos 1 link `[[nota]]` para uma nota que existe (a visão geral aponta para arquitetura, operação e decisões; as outras apontam de volta para `[[<project>]]`). Pode apontar para estudos relacionados em `study/`.
 - Nenhum campo do modelo ficou com `<...>` sem preencher.
+- Leia de volta o arquivo gravado (cabeçalho e trechos mudados); retorno de ferramenta não prova o conteúdo. Se uma edição falhar no meio, preserve o que já foi gravado e corrija só o que falta.
 - Cada conceito ou ferramenta citada no projeto tem o `[[link]]` para o seu estudo, e nenhum conceito está explicado de novo no projeto.
 - Nenhum segredo, nenhum trecho grande de código copiado.
 - Nomes de arquivo e pasta em inglês.

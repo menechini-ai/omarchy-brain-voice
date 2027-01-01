@@ -42,6 +42,8 @@ GATE_PAYLOADS = {
     "omarchy_help": {"query": GATE_MARKER, "topic": GATE_MARKER},
     "launch_app": {"app": GATE_MARKER, "url": f"https://{GATE_MARKER}"},
     "type_text": {"text": GATE_MARKER},
+    "run_plan": {"window": f"address:{GATE_MARKER}",
+                 "steps": [{"do": "type", "text": GATE_MARKER}]},
     "web_search": {"query": GATE_MARKER, "scope": GATE_MARKER},
     "close_search": {},
     "open_page": {"url": f"https://{GATE_MARKER}"},
@@ -491,6 +493,10 @@ class MatchingLinesTests(unittest.TestCase):
 
     def test_an_empty_query_matches_nothing(self):
         self.assertEqual(_matching_lines("anything at all", ""), "")
+
+    def test_accented_query_matches_ocr_without_accents(self):
+        line = "Validagao concluida — dados aceitos"
+        self.assertIn(line, _matching_lines(line, "Validação concluída"))
 
 
 class OfferedToolsTests(unittest.TestCase):
