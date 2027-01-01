@@ -109,6 +109,9 @@ class PublicKitTests(unittest.TestCase):
         skills = {p.parent.name for p in (kit / "skills").glob("*/SKILL.md")}
         self.assertGreaterEqual(
             skills, {"study-brain", "idea-brain", "project-brain", "article-brain", "form-brain"})
+        self.assertGreaterEqual(
+            skills, {"cli-for-agents", "verify-with-evidence", "rigorous-review",
+                     "agent-compatibility", "state-machine"})
         self.assertTrue((kit / "vault-templates" / "study.md").is_file())
         self.assertTrue((kit / "vault-templates" / "application-profile.md").is_file())
 

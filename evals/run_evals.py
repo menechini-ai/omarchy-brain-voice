@@ -416,6 +416,52 @@ def check_kit_skill_recovery() -> list[str]:
     return bad
 
 
+DEV_SKILLS = ("cli-for-agents", "verify-with-evidence", "rigorous-review",
+              "agent-compatibility", "state-machine")
+
+
+def check_dev_skills() -> list[str]:
+    """As skills do kit têm frontmatter válido e as de desenvolvimento chegam à voz padrão."""
+    from omarchy_brain_voice.config import Config
+
+    bad: list[str] = []
+    for path in sorted((KIT / "skills").glob("*/SKILL.md")):
+        name = path.parent.name
+        text = path.read_text()
+        match = re.match(r"---\n(.*?)\n---\n", text, re.S)
+        if not match:
+            bad.append(f"{name}/SKILL.md: sem frontmatter")
+            continue
+        fm = match.group(1)
+        if not re.search(rf"(?m)^name:\s*{re.escape(name)}\s*$", fm):
+            bad.append(f"{name}/SKILL.md: frontmatter sem name: {name}")
+        if not re.search(r"(?m)^description:", fm):
+            bad.append(f"{name}/SKILL.md: frontmatter sem description")
+        if "Not for" not in fm:
+            bad.append(f"{name}/SKILL.md: description sem 'Not for' para desambiguar")
+    for name in DEV_SKILLS:
+        if not (KIT / "skills" / name / "SKILL.md").is_file():
+            bad.append(f"skill ausente: second-brain-kit/skills/{name}/SKILL.md")
+    defaults = Config().claude_skills
+    example = (REPO / "share" / "config.example.toml").read_text()
+    install = (REPO / "install.sh").read_text()
+    readme = (KIT / "README.md").read_text()
+    for name in DEV_SKILLS:
+        if name not in defaults:
+            bad.append(f"config: {name} fora de claude_skills padrão")
+        if f'"{name}"' not in example:
+            bad.append(f"share/config.example.toml: {name} fora de [claude].skills")
+        if name not in install:
+            bad.append(f"install.sh: fallback de skills sem {name}")
+        if name not in readme:
+            bad.append(f"second-brain-kit/README.md: não cita {name}")
+    kit_skills = {p.parent.name for p in (KIT / "skills").glob("*/SKILL.md")}
+    missing = [name for name in defaults if name not in kit_skills]
+    if missing:
+        bad.append(f"config: skills padrão fora do kit: {missing}")
+    return bad
+
+
 def check_deny_rules() -> list[str]:
     from omarchy_brain_voice.config import Config
     from omarchy_brain_voice.tools import Denied, NeedsConfirmation, Policy
@@ -958,6 +1004,7 @@ CHECKS = {
     "form_skill": check_form_skill,
     "form_plan_skill": check_form_plan_skill,
     "kit_skill_recovery": check_kit_skill_recovery,
+    "dev_skills": check_dev_skills,
     "deny_rules": check_deny_rules,
     "dispatcher_literal": check_dispatcher_literal,
     "shell_opt_in": check_shell_opt_in,
