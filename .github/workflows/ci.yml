@@ -44,7 +44,7 @@ jobs:
         run: gitleaks dir --redact --no-banner --verbose .
 
   lint:
-    name: Lint (shellcheck, ruff, bandit, vulture, pyright)
+    name: Lint (ruff, bandit, vulture, pyright)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
