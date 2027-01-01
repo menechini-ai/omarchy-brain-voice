@@ -21,7 +21,7 @@ def paste_text(text, paste, focused):
     formats = (_read('--list-types', primary=False) or b'').decode(errors='replace').splitlines()
     plain = {'text/plain', 'text/plain;charset=utf-8', 'UTF8_STRING', 'TEXT', 'STRING'}
     if any(kind not in plain for kind in formats):
-        raise SelectionError('clipboard has rich/binary data; refused to replace it for browser typing')
+        raise SelectionError('clipboard has rich/binary data; refused to replace it for browser typing — ask the user to copy a plain text snippet or clear the clipboard, then retry')
     original = _read('--no-newline', '--type', 'text/plain', primary=False) if formats else None
     if original is not None and len(original) > 1_000_000:
         raise SelectionError('clipboard is too large to preserve')
@@ -80,10 +80,10 @@ def read_selection(select, focused, timeout=0.7, *, primary=True):
     formats = (read("--list-types") or b"").decode(errors="replace").splitlines()
     plain = {"text/plain", "text/plain;charset=utf-8", "UTF8_STRING", "TEXT", "STRING"}
     if any(kind not in plain for kind in formats):
-        raise SelectionError("primary selection has rich data; using screen reading instead")
+        raise SelectionError(f"{'primary selection' if primary else 'clipboard'} has rich data; refusing to replace it for browser reading")
     original = read("--no-newline", "--type", "text/plain") if formats else None
     if original is not None and len(original) > 1_000_000:
-        raise SelectionError("primary selection is too large to preserve")
+        raise SelectionError(f"{'primary selection' if primary else 'clipboard'} is too large to preserve")
     marker = ("oma-selection-" + uuid.uuid4().hex).encode()
     owned = marker
     try:

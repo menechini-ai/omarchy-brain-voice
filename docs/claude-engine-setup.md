@@ -87,7 +87,7 @@ Regras que o diagrama resume (todas conferidas no código ou nas skills):
 | 2 | Cópia instalada | `~/.local/share/omarchy-brain-voice/{src,bin,share,omarchy}` | não (gerada) | `./install.sh` |
 | 3 | Serviço e atalhos | `~/.config/systemd/user/omarchy-brain-voice.service`, `~/.config/hypr/bindings.lua` (Super+Shift+V, Super+Alt+V, Super+Alt+R) | não | `./install.sh` (responde `y` ao serviço e aos atalhos) |
 | 3b | Painéis (dock, transcrição, configuração) | `~/.config/omarchy/plugins/voice.{orb,transcript,settings}`, registrados em `~/.config/omarchy/shell.json` | não | `./install.sh` (responde `y` aos painéis) e `omarchy-restart-shell` |
-| 4 | Vozes e modelos | `~/.local/share/omarchy-brain-voice/{tts-venv,edge-venv,kokoro,piper,vad}` (cerca de 730 MB) | não | seção 4 deste documento (o `install.sh` NÃO cria) |
+| 4 | Vozes e modelos | `~/.local/share/omarchy-brain-voice/{tts-venv,edge-venv,kokoro,piper,vad}` (cerca de 730 MB) | não | `./install.sh` (oferece criar quando faltam; responda `y`) ou `tools/bootstrap-claude-engine.sh` |
 | 5 | Configuração | `~/.config/omarchy-brain-voice/config.toml` | não | copiar `share/config.example.toml` e ajustar a seção 5 |
 | 6 | Skills e regras pessoais | `~/.claude/skills/*`, `~/.claude/CLAUDE.md` | não | copiar à mão (seção 6) |
 | 7 | Cofre e memória | `~/vault/secondbrain`, servidor `ai-memory` em `127.0.0.1:49474` | não | restaurar o cofre; instalar o ai-memory |
@@ -99,12 +99,22 @@ Regras que o diagrama resume (todas conferidas no código ou nas skills):
 - Claude Code CLI, com login do plano (`claude` autenticado). Nunca usar chave de API paga.
 - Superwhisper (pacote `superwhisper-bin`) configurado em modo Offline, idioma português.
 - FFmpeg (`ffmpeg` e `ffplay`).
+- Preencher formulários em lote usa `run_plan` (só depende de foco e teclado; campos de navegador são conferidos por leitura exata via clipboard) e, opcionalmente, OCR de `wait_text` com `grim` + `tesseract`.
+- Para clicar e rolar a tela (`click_text`, roda do mouse): `ydotool` instalado
+  (`sudo pacman -S ydotool`), o usuário no grupo `input`
+  (`sudo usermod -aG input "$USER"`, depois sair e entrar de novo na sessão) e o
+  daemon de usuário ativo (`systemctl --user enable --now ydotool`). O Hyprland
+  não tem dispatcher de clique; o `install.sh` oferece instalar e ativar tudo.
+  Sem o ydotool, digitar e atalhos continuam funcionando, mas botão e campo de
+  formulário não recebem clique.
 - Python 3 (neste notebook, 3.14.10) e `git`.
 - ai-memory instalado e rodando, com o projeto `default/secondbrain`.
 
-## 4. Vozes e modelos (não criados pelo `install.sh`)
+## 4. Vozes e modelos (o `install.sh` oferece criar quando faltam)
 
-Pasta de destino: `PREFIX=~/.local/share/omarchy-brain-voice`.
+O `install.sh` pergunta se deve criar vozes e modelos (~400 MB) quando ainda não existem e chama este
+script; o passo a passo manual abaixo continua valendo para fazer antes, usar `--dry-run` ou
+entender cada peça. Pasta de destino: `PREFIX=~/.local/share/omarchy-brain-voice`.
 
 ```bash
 PREFIX=~/.local/share/omarchy-brain-voice
@@ -169,10 +179,12 @@ Depois de mudar o arquivo à mão: `systemctl --user restart omarchy-brain-voice
 
 ## 6. Skills e regras pessoais
 
-O agente de voz carrega só as skills listadas em `[claude].skills` (padrão: quatro), por um plugin de links
+O agente de voz carrega só as skills listadas em `[claude].skills` (padrão: cinco), por um plugin de links
 (`~/.local/share/omarchy-brain-voice/skills-plugin`, criado pelo `install.sh`):
-`study-brain`, `project-brain`, `idea-brain`, `article-brain` (o plugin se chama `brain-skills`, então o agente
-as chama como `brain-skills:study-brain`).
+`study-brain`, `project-brain`, `idea-brain`, `article-brain`, `form-brain` (o plugin se chama `brain-skills`, então o agente
+as chama como `brain-skills:study-brain`). A `form-brain` preenche formulários no navegador (por exemplo,
+candidatura de vaga) usando o currículo e o perfil privados em `projects/career/` do cofre, e só envia depois
+de revisão e confirmação explícita.
 Elas e o `~/.claude/CLAUDE.md` precisam existir no notebook novo ANTES do `./install.sh`;
 sem elas o instalador avisa e a voz fica sem a skill. Regra de pesquisa atual: só a
 pesquisa do próprio agente (WebSearch/WebFetch), nunca janela de navegador.
@@ -191,8 +203,8 @@ o verificador de publicação deste repositório barra caminho e e-mail pessoais
 3. Restaurar o cofre `~/vault/secondbrain`, o ai-memory e as skills/`CLAUDE.md` (seção 6).
 4. Montar vozes e modelos (seção 4) e conferir as somas.
 5. Criar o `config.toml` (seção 5).
-6. Rodar `./install.sh` respondendo `y` aos painéis, ao serviço e ao atalho e `n` aos extras (widget da barra e
-   comandos `omarchy brain-voice` em `/usr/bin`, que pedem sudo). Depois `omarchy-restart-shell` (a barra pisca).
+6. Rodar `./install.sh` respondendo `y` às vozes (se faltarem), aos painéis, ao serviço e ao atalho e `n` aos extras
+   (widget da barra e comandos `omarchy brain-voice` em `/usr/bin`, que pedem sudo). Depois `omarchy-restart-shell` (a barra pisca).
 7. `systemctl --user start omarchy-brain-voice`, depois `omarchy-brain-voice doctor`.
 8. Testar sem microfone: `omarchy-brain-voice listen say "pesquisa o que é Cilium em duas frases"`.
    Nenhuma janela de navegador deve abrir. Depois testar falando, com `Super+Shift+V`.

@@ -28,7 +28,7 @@ Pedido falado até o agente: `Super+Shift+V` liga e desliga a escuta. Fluxo: mic
 - Código: `~/Work/brain-voice/repo` (branch `claude-engine`; veio de `wombatoperator/omarchy-voice`). Instalado em `~/.local/share/omarchy-brain-voice` (reinstalar: `./install.sh`, respondendo `n` aos extras). Voz, VAD e modelos em `tts-venv/`, `kokoro/`, `vad/` dessa pasta; não apague.
 - Bloqueio fixo (negado, sem pedir confirmação): qualquer `rm`/`unlink`/`find -delete`, arquivos `.env`, `secrets`, chaves (`.pem`, `.key`, `id_rsa`), `.ssh`, `.aws`, credenciais e tokens; vale para o desktop e para leitura de arquivos. Lista em `DEFAULT_DENY` (config.py) e `SECRET_FILE_GLOBS` (claude_engine.py).
 - Segurança por turno, conferida no código: **pesquisa** (internet + memória, desktop negado), **controle** (desktop, sem internet), **aula sem autorização** (sem ferramentas de rede). Ação sensível pede "confirma" ou "cancela" em voz. Nunca fale senha em voz: o mascaramento só pega formatos conhecidos de chave.
-- Skills do cofre na voz: o agente de voz carrega `study-brain`, `project-brain`, `idea-brain` e `article-brain` por um plugin só com links para `~/.claude/skills` (`~/.local/share/omarchy-brain-voice/skills-plugin`, criado pelo `install.sh`; `omarchy-brain-voice doctor` lista). As outras configurações do usuário continuam isoladas da voz. Mudou uma skill: vale na hora, sem reinstalar.
+- Skills do cofre na voz: o agente de voz carrega `study-brain`, `project-brain`, `idea-brain`, `article-brain` e `form-brain` por um plugin só com links para `~/.claude/skills` (`~/.local/share/omarchy-brain-voice/skills-plugin`, criado pelo `install.sh`; `omarchy-brain-voice doctor` lista). As outras configurações do usuário continuam isoladas da voz. Mudou uma skill: vale na hora, sem reinstalar.
 - Modo professora: "começa uma aula sobre X" abre um bloco de notas (Obsidian) em `lessons/` e anota só as dúvidas do aluno (a matéria vem do estudo e do artigo, ligados por link). A professora só pesquisa na internet depois de perguntar e de o aluno autorizar. Aula de inglês: nível A2, texto entre « » sai na voz inglesa. Regras de ensino vivem só em `src/omarchy_brain_voice/aula.py`. Mudança nas notas só depois de "pode salvar".
 
 ## Segundo cérebro
@@ -45,5 +45,5 @@ Cofre do Obsidian em `~/vault/secondbrain` (mapa em `bootstrap.md`). Memória co
 
 ## Ferramentas do sistema
 
-- Skills do ambiente: `omarchy*` (configurar o desktop), `superwhisper` (ditado), `study-brain`, `idea-brain`, `project-brain`, `ai-memory-*`.
+- Skills do ambiente: `omarchy*` (configurar o desktop), `superwhisper` (ditado), `study-brain`, `idea-brain`, `project-brain`, `form-brain`, `ai-memory-*`.
 - Antes de mexer em `~/.config/` do Omarchy, use a skill `omarchy`.

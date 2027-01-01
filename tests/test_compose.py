@@ -420,6 +420,18 @@ class ClickByTextTests(unittest.TestCase):
         self.assertTrue(400 <= x <= 470)
         self.assertTrue(300 <= y <= 314)
 
+    def test_accented_phrase_matches_ocr_that_dropped_accents_and_a_letter(self):
+        words = [
+            {"text": "Validagao", "x": 10, "y": 20, "w": 90, "h": 14, "conf": 88},
+            {"text": "concluida", "x": 108, "y": 20, "w": 80, "h": 14, "conf": 91},
+        ]
+        self.assertIsNotNone(self.executor._find_phrase(words, "Validação concluída"))
+        self.assertIsNotNone(self.executor._find_phrase(words, "Validacao concluida"))
+
+    def test_one_letter_off_only_applies_to_longer_words(self):
+        words = [{"text": "Cancer", "x": 10, "y": 10, "w": 50, "h": 12, "conf": 90}]
+        self.assertIsNone(self.executor._find_phrase(words, "Cancel"))
+
     def test_text_that_is_not_there_is_not_invented(self):
         self.assertIsNone(self.executor._find_phrase(self.WORDS, "Delete everything"))
 

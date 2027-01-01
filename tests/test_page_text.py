@@ -48,7 +48,7 @@ class SelectionTests(unittest.TestCase):
     def test_rich_regular_clipboard_is_not_overwritten(self):
         self.formats += b'text/html\n'
         copy = mock.Mock()
-        with self.assertRaises(page_text.SelectionError):
+        with self.assertRaisesRegex(page_text.SelectionError, "clipboard has rich data"):
             page_text.read_selection(copy, lambda: True, primary=False)
         copy.assert_not_called()
         self.assertEqual(self.writes, [])
@@ -181,8 +181,9 @@ class PasteTests(unittest.TestCase):
     def test_paste_refuses_rich_clipboard_without_touching_it(self):
         self.formats = b'image/png\n'
         paste = mock.Mock()
-        with self.assertRaisesRegex(page_text.SelectionError, 'rich/binary'):
+        with self.assertRaisesRegex(page_text.SelectionError, 'rich/binary') as caught:
             page_text.paste_text('text', paste, lambda: True)
+        self.assertIn("ask the user", str(caught.exception))
         paste.assert_not_called()
         self.assertEqual(self.writes, [])
 
@@ -218,6 +219,20 @@ class BrowserTypingTests(unittest.TestCase):
             shortcut()
         with mock.patch.object(page_text, 'paste_text', side_effect=paste):
             self.assertTrue(ex._tool_type_text('Ben Shelton score').ok)
+        ex._tool_send_shortcut.assert_called_once_with('CTRL', 'v', 'address:0x123')
+        ex._shell.assert_not_called()
+
+    def test_wayland_browser_also_uses_exact_paste_with_targeted_shortcut(self):
+        ex = Executor(Config())
+        ex._window_geometry = mock.Mock(return_value=({'address':'0x123','class':'Google-chrome','xwayland':False}, ''))
+        ex._tool_send_shortcut = mock.Mock(return_value=Result(True, 'ok'))
+        ex._shell = mock.Mock()
+        def paste(text, shortcut, focused):
+            self.assertEqual(text, 'Pessoa Teste')
+            self.assertTrue(focused())
+            shortcut()
+        with mock.patch.object(page_text, 'paste_text', side_effect=paste):
+            self.assertTrue(ex._tool_type_text('Pessoa Teste').ok)
         ex._tool_send_shortcut.assert_called_once_with('CTRL', 'v', 'address:0x123')
         ex._shell.assert_not_called()
 

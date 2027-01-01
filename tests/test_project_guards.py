@@ -108,8 +108,16 @@ class PublicKitTests(unittest.TestCase):
         kit = ROOT / "second-brain-kit"
         skills = {p.parent.name for p in (kit / "skills").glob("*/SKILL.md")}
         self.assertGreaterEqual(
-            skills, {"study-brain", "idea-brain", "project-brain", "article-brain"})
+            skills, {"study-brain", "idea-brain", "project-brain", "article-brain", "form-brain"})
         self.assertTrue((kit / "vault-templates" / "study.md").is_file())
+        self.assertTrue((kit / "vault-templates" / "application-profile.md").is_file())
+
+    def test_default_voice_skills_exist_in_kit(self):
+        from omarchy_brain_voice.config import Config
+
+        kit_skills = {p.parent.name for p in (ROOT / "second-brain-kit" / "skills").glob("*/SKILL.md")}
+        missing = [name for name in Config().claude_skills if name not in kit_skills]
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":

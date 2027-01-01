@@ -102,7 +102,7 @@ See [Sessions](docs/sessions.md).
 - **Two-step summary**: every 40 heard lines a partial summary extracts decisions, actions, open questions and risks; the final summary merges them without repeating
 - **Evidence time**: each item ends with the time of the line that supports it
 - **Recovery**: an interrupted session is summarized on the next start; unchecked items from the last notes are listed when a session opens
-- **Vault integration**: notes go to `meetings/` and `interviews/` using the templates in the vault; the kit brings skills for study, ideas, projects and articles
+- **Vault integration**: notes go to `meetings/` and `interviews/` using the templates in the vault; the kit brings skills for study, ideas, projects, articles and forms (including job applications reviewed before submit)
 
 ### Background tasks
 
@@ -181,7 +181,8 @@ Model asks for a tool -> policy gate (allow / confirm / deny)
 - PipeWire with a working microphone and output device
 - A Claude Code login (`engine = "claude"`); no API key is needed
 - Superwhisper in Offline mode, FFmpeg and `git`
-- Optional: `tmux`, `wtype`, `ydotool`, `grim`, `tesseract` (`doctor` reports which capabilities are available)
+- Optional: `tmux`, `wtype`, `grim`, `tesseract` (`doctor` reports which capabilities are available)
+- Optional clicking and scrolling: `ydotool` plus its user daemon (`systemctl --user enable --now ydotool`) and your user in the `input` group (`sudo usermod -aG input "$USER"`, then log out and back in). Hyprland has no click dispatcher, so `click_text` and wheel scrolling need it; `install.sh` offers to install and enable it. Without it, typing and shortcuts still work, but clicking a button or field does not.
 
 ### Installation
 
@@ -189,15 +190,18 @@ Model asks for a tool -> policy gate (allow / confirm / deny)
 git clone https://github.com/menechini-ai/omarchy-brain-voice.git
 cd omarchy-brain-voice
 
-# Voices, models, skills and note templates (nothing is overwritten)
-tools/bootstrap-claude-engine.sh --personal second-brain-kit
-
+# One command: offers voices/models, skills, widgets, service and bindings
+# (nothing is overwritten). Use --yes to answer yes to the optional steps.
 ./install.sh
 ```
 
-Run the installer as your desktop user. It copies the application and asks before adding the bar
-widget, the panels (voice dock, transcript card, settings card), the systemd user service, the
-keybindings and the optional `omarchy brain-voice` command aliases. It preserves existing configuration
+To prepare only the voices, models, skills and templates first (or inspect with `--dry-run`),
+run `tools/bootstrap-claude-engine.sh --personal second-brain-kit` before the installer.
+
+Run the installer as your desktop user. It copies the application and asks before installing
+`ydotool` (for clicks and scrolling), adding the bar widget and panels (voice dock, transcript card,
+settings card), the systemd user service, the keybindings and the optional `omarchy brain-voice`
+command aliases. It preserves existing configuration
 and backs up keybindings before editing them. Afterwards edit `~/.claude/CLAUDE.md` and
 `~/.config/omarchy-brain-voice/config.toml`; the full guide is
 [docs/claude-engine-setup.md](docs/claude-engine-setup.md) (Portuguese). Keep your filled-in `CLAUDE.md`
@@ -281,7 +285,7 @@ headphones or PipeWire echo cancellation first (an [example](share/echo-cancel.c
 
 ## Built-in Tools
 
-The Claude engine exposes these desktop tools to the model (30 in total, minus the ones a turn mode denies).
+The Claude engine exposes these desktop tools to the model (31 in total, minus the ones a turn mode denies).
 
 ### Windows and applications
 
@@ -303,6 +307,7 @@ The Claude engine exposes these desktop tools to the model (30 in total, minus t
 | `read_terminal` / `list_terminals` / `run_in_terminal` | Read, list and use tmux panes |
 | `watch_terminal` / `wait_for` | Wait until a command finishes or a condition holds |
 | `click_text` / `scroll` / `type_text` / `send_shortcut` | Drive an application by sight and keyboard |
+| `run_plan` | Run a batch of steps in one explicit window, verifying focus, pasted fields and screen changes; stops at the first failure |
 | `clipboard` | Read or write the clipboard |
 | `system_query` | Disk, memory, battery, network, audio, time and more |
 
@@ -372,17 +377,22 @@ The tests use synthetic inputs, mocked providers and local test sockets; they ne
 running desktop. Sandbox tests are skipped where `bwrap` cannot create namespaces. Paid API and
 real-desktop checks are separate, opt-in commands described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Agent evaluations live in [`evals/`](evals/README.md): `python3 evals/run_evals.py` runs the offline
+contract checks by default, and `--live` enables the opt-in voice cases. The methodology, sets and
+gates are described in [`evals/eval-plan.md`](evals/eval-plan.md).
+
 ## Code Quality
 
 ```sh
 python tools/check_quality.py --all          # ruff, bandit, vulture, pyright (pinned versions)
+shellcheck -x install.sh uninstall.sh share/install-paths.sh tools/bootstrap-claude-engine.sh .githooks/pre-commit .githooks/pre-push
 python tools/check_public_files.py --staged  # what you are about to commit
 python tools/check_public_files.py --history # every past commit
 gitleaks git --redact --no-banner .          # secret scan, also run in CI
 ```
 
-CI runs lint, tests on Python 3.11 and 3.14, gitleaks and the privacy check on every push and pull
-request. The project follows gitflow: branch from `develop` into `feature/<topic>` and open a pull
+CI runs ShellCheck, lint, tests on Python 3.11 and 3.14, gitleaks and the privacy check on every
+push and pull request. The project follows gitflow: branch from `develop` into `feature/<topic>` and open a pull
 request; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation

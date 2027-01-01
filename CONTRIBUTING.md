@@ -18,6 +18,9 @@ python -m pip install -e '.[dev]'
 git config core.hooksPath .githooks
 ```
 
+Install ShellCheck to lint the shell scripts, including `install.sh` and `uninstall.sh`: `sudo pacman -S shellcheck`
+on Omarchy/Arch (CI pins 0.12.0).
+
 Use the GitHub noreply email shown in your account's email settings for this
 repository's `git config user.email`. Commit and push hooks check staged content,
 commit identities, and complete pushed ancestry. Do not bypass a privacy failure.
@@ -56,6 +59,7 @@ in a small pull request into `develop`. The `Release` workflow then:
 ```sh
 python -m unittest discover -s tests
 python -m compileall -q src tests tools
+shellcheck -x install.sh uninstall.sh share/install-paths.sh tools/bootstrap-claude-engine.sh .githooks/pre-commit .githooks/pre-push
 bash -n install.sh uninstall.sh share/install-paths.sh
 python tools/check_public_files.py --staged
 python tools/check_quality.py --all

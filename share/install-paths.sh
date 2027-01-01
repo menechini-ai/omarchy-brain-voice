@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by install/uninstall before any destructive filesystem operation.
 validate_install_prefix() {
   if [[ $EUID -eq 0 ]]; then
@@ -19,4 +20,26 @@ validate_install_prefix() {
     echo 'Refusing to overwrite/remove a nonempty directory that is not an OMA installation.' >&2
     return 1
   fi
+}
+
+# Resolve [claude].vault from config.toml with ~ expanded. An explicit empty
+# value means vault access is disabled; a missing/invalid file uses the default.
+vault_path_from_config() {
+  local config="${1:-$HOME/.config/omarchy-brain-voice/config.toml}"
+  local default="${2:-$HOME/vault/secondbrain}"
+  python3 - "$config" "$default" <<'PY'
+import os, sys, tomllib
+config, default = sys.argv[1], sys.argv[2]
+try:
+    with open(config, "rb") as stream:
+        data = tomllib.load(stream)
+except (OSError, ValueError):
+    data = {}
+section = data.get("claude")
+raw = section.get("vault", default) if isinstance(section, dict) else default
+if not isinstance(raw, str):
+    raw = default
+raw = raw.strip()
+print(os.path.expanduser(raw) if raw else "")
+PY
 }

@@ -1,17 +1,28 @@
 ---
 name: project-brain
-description: >
-  Documenta um projeto no cofre ~/vault/secondbrain, em projects/<projeto>/, com uma pasta por projeto e
-  um arquivo por assunto (visão geral, arquitetura, operação, decisões), sempre nos modelos
-  _templates/project.md (visão geral), project-topic.md (arquitetura e outros assuntos), decision.md e procedure.md. Use em "documenta o projeto X", "atualiza a documentação
-  do projeto X", "anota uma decisão do projeto X", "como está o projeto X", "retoma o projeto X". A matéria-prima
-  é o código e o README do projeto (leitura local) e os estudos de `study/`; se faltar estudo, cria o estudo antes. Não use para estudar um conceito (study-brain), anotar uma
-  ideia (idea-brain) nem escrever artigo (article-brain).
+description: >-
+  Use when documentar ou atualizar um projeto do cofre em projects/ (visão geral, arquitetura, operação, decisões). Not for study-brain, idea-brain ou article-brain.
+metadata:
+  author: omarchy-brain-voice
+  tags: [second-brain, project]
 ---
 
 # Projeto no cofre
 
 O cofre guarda o que ajuda a retomar o projeto sem repetir o contexto: objetivo, estado, próximos passos, perguntas abertas, como ele se organiza e por que as decisões foram tomadas. Não é cópia do código: guarda a conclusão e o ponteiro (caminho do arquivo, comando, link).
+
+## Purpose
+
+Documentar um projeto no cofre em `projects/<slug>/`, com visão geral, arquitetura, operação, decisões e armadilhas, sem copiar o código nem repetir os estudos.
+
+## Usage
+
+Use o projeto como documento vivo:
+
+1. Call `memory_query` e `ls projects/<slug>/` para ver o que já existe.
+2. Run a skill `study-brain` se faltar estudo de algum conceito usado pelo projeto.
+3. Validate o estado com data, os links `[[nota]]` e a ausência de segredos.
+4. Grave ou atualize com `memory_write_page` / `memory_patch_page` e responda curto.
 
 ## Onde cada coisa mora
 Uma pasta por projeto, com nome em inglês (kebab-case). Os arquivos levam o nome do projeto como prefixo, porque o Obsidian acha `[[link]]` pelo nome do arquivo e ele precisa ser único no cofre.
@@ -51,6 +62,7 @@ Confira os arquivos gravados e corrija antes de responder:
 - Cabeçalho completo conforme o modelo: `title`, `id` (`project.<slug>` para a visão geral; único), `created` e `updated` (data de hoje), `abstract` e `tags` com pelo menos 1 item.
 - Pelo menos 1 link `[[nota]]` para uma nota que existe (a visão geral aponta para arquitetura, operação e decisões; as outras apontam de volta para `[[<project>]]`). Pode apontar para estudos relacionados em `study/`.
 - Nenhum campo do modelo ficou com `<...>` sem preencher.
+- Leia de volta o arquivo gravado (cabeçalho e trechos mudados); retorno de ferramenta não prova o conteúdo. Se uma edição falhar no meio, preserve o que já foi gravado e corrija só o que falta.
 - Cada conceito ou ferramenta citada no projeto tem o `[[link]]` para o seu estudo, e nenhum conceito está explicado de novo no projeto.
 - Nenhum segredo, nenhum trecho grande de código copiado.
 - Nomes de arquivo e pasta em inglês.
@@ -67,3 +79,31 @@ Diga em uma frase o que foi corrigido, se algo foi.
 - Depois de gravar: `python3 -I ~/.claude/skills/maintenance-brain/scripts/brain_graph.py header` (cabeçalho duplo, aspas, `<...>`) e `graph` (links sem destino, nomes repetidos). O cabeçalho duplo do ai-memory se junta com a skill `review-brain`.
 - Sintaxe Obsidian (skill `obsidian-markdown`): wikilink em propriedade do cabeçalho sempre entre aspas; o link resolve pelo nome do arquivo e não pelo alias (`[[nota|alias]]`); em tabela escreva `[[nota\|alias]]`; aviso de "não testado" pode ser callout `> [!warning]`. Painéis de notas por propriedade: skill `obsidian-bases` (`study/00-study-dashboard.base`).
 - Rascunho longo, `[?]` para resolver ou comando para conferir contra a página: skill `review-brain` (agente Haiku para o rascunho, `source_check.py` para a conferência literal).
+
+## Examples
+
+Exemplo de pedido: documenta o projeto zero-trust. Resultado esperado: pasta `projects/zero-trust/` com visão geral, arquitetura, operação e decisões, apontando para os estudos de Cilium, SPIRE e OPA.
+
+```
+Pedido: como está o projeto zero-trust?
+Saída curta: estado atualizado em 2026-12-31; próximos passos na visão geral; links para study/cilium/cilium e study/spire/spire.
+```
+
+## Prerequisites
+
+- Cofre local configurado com os modelos `_templates/project.md`, `project-topic.md`, `decision.md`, `procedure.md` e `gotcha.md`.
+- Acesso ao ai-memory (`memory_query`, `memory_write_page`, `memory_patch_page`).
+- Leitura local do código e do README do projeto; estudos relacionados em `study/`.
+
+## Limitations
+
+- Não copia código nem segredo: guarda ponteiro, estado com data e decisão com motivo.
+- Não escolhe caminho próprio quando a documentação oficial recomenda outro; divergência vira decisão registrada.
+- Não pesquisa na internet; estudos que faltam são criados pela `study-brain` depois do sim.
+- Não apaga nem move a pasta do projeto sem o "pode" do dono do cofre.
+
+## Troubleshooting
+
+- **Error: estudo do conceito não existe.** Causa: o projeto usa ferramenta ainda não estudada. Solução: liste os estudos faltantes, peça o sim e rode `study-brain`.
+- **Error: link `[[nota]]` sem destino.** Causa: arquivo com nome diferente do link ou pasta fora do padrão. Solução: valide os nomes em inglês kebab-case e rode `brain_graph.py graph`.
+- **Error: segredo encontrado no projeto.** Causa: credencial lida por engano. Solução: não copie o valor, registre só o nome da variável e avise o dono do cofre.
