@@ -7,7 +7,7 @@ Skills do Claude Code, modelos de notas (Obsidian) e arquivos de exemplo para mo
 
 | Pasta ou arquivo | Para quê | Vai para |
 |---|---|---|
-| `skills/` | `study-brain`, `idea-brain`, `project-brain`, `article-brain`, `maintenance-brain`, `review-brain` | `~/.claude/skills/` |
+| `skills/` | `study-brain`, `idea-brain`, `project-brain`, `article-brain`, `form-brain`, `maintenance-brain`, `review-brain` | `~/.claude/skills/` |
 | `vault-templates/` | Modelos das notas (estudo, ideia, projeto, artigo, decisão, reunião, entrevista...) | `~/vault/secondbrain/_templates/` |
 | `CLAUDE.example.md` | Regras de comportamento do agente, com `<SEU_NOME>` | `~/.claude/CLAUDE.md` (depois de editar) |
 | `config.example.toml` | Configuração da voz | `~/.config/omarchy-brain-voice/config.toml` |

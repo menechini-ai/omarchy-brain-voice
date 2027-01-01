@@ -95,7 +95,7 @@ memory_project = "secondbrain"
 vault = "~/vault/secondbrain"   # "" = sem acesso a arquivos do cofre
 
 # Skills do ~/.claude/skills que o agente de voz carrega (rode ./install.sh depois de mudar)
-skills = ["study-brain", "project-brain", "idea-brain", "article-brain"]
+skills = ["study-brain", "project-brain", "idea-brain", "article-brain", "form-brain"]
 
 # Voz
 tts = "edge"                 # edge = online (o texto vai à Microsoft) | kokoro = 100% local

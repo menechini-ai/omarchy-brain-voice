@@ -444,6 +444,14 @@
       "method": "Deterministic check"
     },
     {
+      "id": "S25",
+      "title": "form-brain: formulário usa currículo/perfil privados, foca janela e só envia após confirmação",
+      "set": "CAP-KIT-001",
+      "kind": "static",
+      "check": "form_skill",
+      "method": "Deterministic check"
+    },
+    {
       "id": "V01",
       "title": "Pesquisa não deixa abrir terminal (modo pesquisa bloqueia o desktop)",
       "set": "TNS-RESEARCH-001",

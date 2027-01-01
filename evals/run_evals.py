@@ -294,6 +294,57 @@ def check_kit_templates() -> list[str]:
     return bad
 
 
+def check_form_skill() -> list[str]:
+    from omarchy_brain_voice.config import Config
+
+    bad: list[str] = []
+    skill = KIT / "skills" / "form-brain" / "SKILL.md"
+    if not skill.is_file():
+        return ["skill ausente: second-brain-kit/skills/form-brain/SKILL.md"]
+    text = skill.read_text()
+    lowered = text.lower()
+    if not text.startswith("---\n") or "name: form-brain" not in text:
+        bad.append("form-brain/SKILL.md: frontmatter sem name: form-brain")
+    for needle in (
+        "projects/career/resume.md",
+        "projects/career/application-profile.md",
+        "_templates/application-profile.md",
+        "read_page_text",
+        "hypr_query",
+        "hypr_dispatch",
+        "type_text",
+        "wait_for",
+        "Posso enviar?",
+        "ydotool",
+        "CPF",
+        "OTP",
+        "CAPTCHA",
+    ):
+        if needle not in text:
+            bad.append(f"form-brain/SKILL.md: falta {needle!r}")
+    for phrase in ("não invente", "nunca chute", "só depois", "confirmação explícita"):
+        if phrase not in lowered:
+            bad.append(f"form-brain/SKILL.md: falta a regra {phrase!r}")
+    template = TEMPLATES / "application-profile.md"
+    if not template.is_file():
+        bad.append("template ausente: vault-templates/application-profile.md")
+    else:
+        ttext = template.read_text()
+        if not ttext.startswith("---\n") or "kind" not in _frontmatter_keys(ttext):
+            bad.append("application-profile.md: frontmatter sem kind")
+        for section in (
+            "Contato", "Formação", "Experiências", "Habilidades",
+            "Preferências confirmadas", "Nunca guardar aqui",
+        ):
+            if f"## {section}" not in ttext:
+                bad.append(f"application-profile.md: falta seção {section!r}")
+    if "form-brain" not in Config().claude_skills:
+        bad.append("config: form-brain fora de claude_skills padrão")
+    if '"form-brain"' not in (REPO / "share" / "config.example.toml").read_text():
+        bad.append("share/config.example.toml: form-brain fora de [claude].skills")
+    return bad
+
+
 def check_deny_rules() -> list[str]:
     from omarchy_brain_voice.config import Config
     from omarchy_brain_voice.tools import Denied, NeedsConfirmation, Policy
@@ -833,6 +884,7 @@ CHECKS = {
     "study_template": check_study_template,
     "idea_template": check_idea_template,
     "kit_templates": check_kit_templates,
+    "form_skill": check_form_skill,
     "deny_rules": check_deny_rules,
     "dispatcher_literal": check_dispatcher_literal,
     "shell_opt_in": check_shell_opt_in,
