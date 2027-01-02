@@ -657,6 +657,7 @@ def check_voice_style_prompt() -> list[str]:
     checks = [
         ("Brazilian Portuguese", "brazilian portuguese"),
         ("frases curtas", "one to three short"),
+        ("limite duro de frases", "hard limit: never write more than three"),
         ("sem markdown", "no markdown"),
         ("sem URLs", "no urls"),
         ("sem links markdown", "no markdown links"),
