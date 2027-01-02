@@ -165,6 +165,9 @@ antes de usar.
 Copie `share/config.example.toml` para `~/.config/omarchy-brain-voice/config.toml` e ajuste. Tudo do
 motor fica na seção `[claude]`: `memory` (liga/desliga o ai-memory), `memory_project`, `vault`
 (caminho do segundo cérebro), `skills` (lista de skills que o agente carrega), `tts` e vozes.
+`memory_workspace` e `memory_project` precisam bater com o nome exato (diferencia maiúsculas) mostrado por
+`ai-memory list-projects`; se o projeto não existir, o agente não consegue consultar a memória.
+
 Resumo dos campos principais:
 
 - `engine = "claude"`

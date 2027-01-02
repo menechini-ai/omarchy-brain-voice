@@ -91,7 +91,7 @@ model = "claude-haiku-5-5"
 memory = true                # false = o agente não usa o ai-memory
 memory_url = "http://127.0.0.1:49474/mcp"
 memory_workspace = "default"
-memory_project = "secondbrain"
+memory_project = "secondbrain"   # nome exato (diferencia maiúsculas) no ai-memory: `ai-memory list-projects`
 vault = "~/vault/secondbrain"   # "" = sem acesso a arquivos do cofre
 
 # Skills do ~/.claude/skills que o agente de voz carrega (rode ./install.sh depois de mudar)

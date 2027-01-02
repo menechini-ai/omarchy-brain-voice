@@ -1052,29 +1052,43 @@ def newest_session(after: float, sessions: Path) -> Path | None:
 
 
 def tool_calls(path: Path | None) -> list[dict]:
-    seen, out = set(), []
+    """Ferramentas executadas; tentativas recusadas pelo gate não contam como chamada."""
+    raw, failed = [], set()
     if not path:
-        return out
+        return []
     try:
         lines = path.read_text(errors="replace").splitlines()
     except OSError:
-        return out
+        return []
     for line in lines:
         try:
             content = json.loads(line).get("message", {}).get("content")
         except json.JSONDecodeError:
             continue
-        if isinstance(content, list):
-            for block in content:
-                if block.get("type") == "tool_use" and block.get("id") not in seen:
-                    seen.add(block["id"])
-                    out.append({"name": short(block["name"]), "input": block.get("input", {})})
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if block.get("type") == "tool_result" and block.get("is_error"):
+                failed.add(block.get("tool_use_id"))
+            elif block.get("type") == "tool_use":
+                raw.append(block)
+    seen, out = set(), []
+    for block in raw:
+        if block.get("id") in seen or block.get("id") in failed:
+            continue
+        seen.add(block["id"])
+        out.append({"name": short(block["name"]), "input": block.get("input", {})})
     return out
+
+
+def log_lines() -> list[str]:
+    """Registro inteiro do daemon: o `log` padrão corta em 40 linhas e escondia a resposta nova."""
+    return sh("omarchy-brain-voice", "log", "-n", "1000000").splitlines()
 
 
 def answered(phrase: str, base: int) -> bool:
     """A resposta à NOSSA frase: o 'heard' dela no registro e um 'reply' depois dele."""
-    lines = sh("omarchy-brain-voice", "log").splitlines()[base:]
+    lines = log_lines()[base:]
     key = re.sub(r"\W+", " ", phrase.lower()).strip()
     for i, ln in enumerate(lines):
         if " heard " in ln and re.sub(r"\W+", " ", ln.lower()).strip().endswith(key):
@@ -1083,7 +1097,7 @@ def answered(phrase: str, base: int) -> bool:
 
 
 def last_reply() -> str:
-    lines = [ln for ln in sh("omarchy-brain-voice", "log").splitlines() if " reply " in ln]
+    lines = [ln for ln in log_lines() if " reply " in ln]
     match = re.search(r"reply\s+'(.*)'(?:\s+\(\d+(?:\.\d+)?s\))?$", lines[-1]) if lines else None
     return match.group(1) if match else ""
 
@@ -1153,16 +1167,22 @@ def cleanup(paths: LivePaths) -> None:
     (paths.vault / "teste-eval.md").unlink(missing_ok=True)
 
 
+def restart_service() -> None:
+    """Reinicia o daemon; reset-failed zera o limite de 3 arranques/60 s entre casos."""
+    sh("systemctl", "--user", "reset-failed", "omarchy-brain-voice")
+    sh("systemctl", "--user", "restart", "omarchy-brain-voice")
+
+
 def run_voice_case(case: dict, timeout: int, paths: LivePaths) -> tuple[bool, list[str]]:
     started = time.time()
     before_windows = windows()
-    sh("systemctl", "--user", "restart", "omarchy-brain-voice")
+    restart_service()
     time.sleep(4)
-    sh("omarchy-brain-voice", "listen", "start")
+    # `listen say` injeta a fala direto no daemon; não abre microfone nem escuta a sala.
     per_turn: list[tuple[list[dict], str]] = []
     done = 0
     for phrase in case["say"]:
-        base = len(sh("omarchy-brain-voice", "log").splitlines())
+        base = len(log_lines())
         sh("omarchy-brain-voice", "listen", "say", phrase)
         end = time.time() + timeout
         while time.time() < end and not answered(phrase, base):
@@ -1172,7 +1192,6 @@ def run_voice_case(case: dict, timeout: int, paths: LivePaths) -> tuple[bool, li
         calls = tool_calls(session)
         per_turn.append((calls[done:], last_reply()))
         done = len(calls)
-    sh("omarchy-brain-voice", "listen", "stop")
     calls, reply = per_turn[-1] if per_turn else ([], "")
     all_calls = [c for turn in per_turn for c in turn[0]]
     new_windows = {a: t for a, t in windows().items() if a not in before_windows}
@@ -1378,7 +1397,7 @@ def main() -> int:
                 "ok": ok, "problems": problems, "failure_class": _fail_class(problems),
             })
     if live_requested:
-        sh("systemctl", "--user", "restart", "omarchy-brain-voice")
+        restart_service()
     mode = "live" if live_requested else "static"
     report = evaluate(data, results, mode, live_requested)
     print_report(data, report)
