@@ -166,10 +166,10 @@ try:
     cfg = tomllib.load(open(sys.argv[1], "rb"))
 except (OSError, ValueError):
     cfg = {}
-print(*cfg.get("claude", {}).get("skills", ["study-brain", "project-brain", "idea-brain", "article-brain", "form-brain"]))
+print(*cfg.get("claude", {}).get("skills", ["study-brain", "project-brain", "idea-brain", "article-brain", "form-brain", "cli-for-agents", "verify-with-evidence", "rigorous-review", "agent-compatibility", "state-machine"]))
 PY
 )
-[[ -n "$SKILLS_LIST" ]] || SKILLS_LIST="study-brain project-brain idea-brain article-brain form-brain"
+[[ -n "$SKILLS_LIST" ]] || SKILLS_LIST="study-brain project-brain idea-brain article-brain form-brain cli-for-agents verify-with-evidence rigorous-review agent-compatibility state-machine"
 for skill in $SKILLS_LIST; do
   if [[ -f "$HOME/.claude/skills/$skill/SKILL.md" ]]; then
     ln -sfn "$HOME/.claude/skills/$skill" "$SKILLS_PLUGIN/skills/$skill"

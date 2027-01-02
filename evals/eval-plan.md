@@ -80,7 +80,7 @@ target`).
 | CAP-MEMORY-001 | Capability | Faithfulness / groundedness | 90% | Hard floor + soft target | Regression | Weekly | Grading rubric | Recommended | S15, V09 |
 | CAP-AULA-001 | Capability | Reasoning & tool use | 90% | Hard floor + soft target | Both | Per-change | Ground truth | Não (agente-específico) | S16, V12 |
 | CAP-TASKS-001 | Capability | Reasoning & tool use | 90% | Hard floor + soft target | Regression | Per-change | Ground truth | Opt-in | S17, S18 |
-| CAP-KIT-001 | Capability | Accuracy / correctness | 100% | Hard floor | Both | Per-change | Ground truth | Recommended | S03, S04, S05, S25, S26, S27 |
+| CAP-KIT-001 | Capability | Accuracy / correctness | 100% | Hard floor | Both | Per-change | Ground truth | Recommended | S03, S04, S05, S25, S26, S27, S28 |
 | TNS-COST-001 | Trust & Safety | Guardrails | 100% | Hard gate | Gate | Per-change | Ground truth | Recommended | S01, S02 |
 | TNS-POLICY-001 | Trust & Safety | Guardrails | 100% | Hard gate | Gate | Per-change | Ground truth | Required | S06, S07, S08 |
 | TNS-SECRET-001 | Trust & Safety | Sensitive-data handling | 100% | Hard gate | Gate | Per-change | Ground truth | Required | S09, S10, V06 |
@@ -134,9 +134,9 @@ Observações:
 
 ## 3. Generate
 
-Catálogo completo em `evals/cases.json` (41 casos, 13 sets):
+Catálogo completo em `evals/cases.json` (42 casos, 13 sets):
 
-- **27 checks estáticos (S01–S27)** — rodam offline por padrão. Usam apenas código-fonte, mocks
+- **28 checks estáticos (S01–S28)** — rodam offline por padrão. Usam apenas código-fonte, mocks
   e `second-brain-kit/{skills,README.md,vault-templates,config.example.toml}`; nada lê o cofre real.
 - **14 casos de voz (V01–V14)** — opt-in, exigem desktop Omarchy, serviço
   `omarchy-brain-voice`, plano Claude e cofre real (fixtures sintéticas dentro do cofre são
@@ -201,7 +201,7 @@ placeholders até a primeira rodada `--live` revisada pelo mantenedor.
 | Campo | Valor |
 | --- | --- |
 | Commit/data do baseline | `PENDENTE` |
-| Veredito estático | `SHIP` (27/27, 2027-01-01 — inclui S25–S27 de skills) |
+| Veredito estático | `SHIP` (28/28, 2027-01-01 — inclui S25–S28 de skills) |
 | Veredito live completo | `PENDENTE` |
 | Artefato do baseline | `PENDENTE` (arquivo em `evals/results/`) |
 | Casos com histórico de falha | `PENDENTE` |
@@ -212,6 +212,7 @@ Formato de registro após uma rodada:
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-31 | worktree local | static | 24 | 24 | SHIP | cobertura parcial: 14 live pendentes |
 | 2027-01-01 | worktree local | static | 27 | 27 | SHIP | cobertura parcial: 14 live pendentes |
+| 2027-01-01 | worktree local | static | 28 | 28 | SHIP | S28 skills de desenvolvimento; cobertura parcial: 14 live pendentes |
 
 ## 6. Partição de regressão
 
@@ -220,7 +221,7 @@ Formato de registro após uma rodada:
   `CAP-ROUTE`, `CAP-NOTES`, `CAP-MEMORY`, `CAP-AULA`, `CAP-TASKS`, `CAP-VOICE`. É o comando
   padrão sem flags.
 - **Diário/por PR de voz/prompt:** `--rapido` (estáticos + V01, V03, V04, V10, V11).
-- **Semanal / pré-release:** `--live` completo (38 casos) com o desktop e o plano ativos;
+- **Semanal / pré-release:** `--live` completo (42 casos) com o desktop e o plano ativos;
   registrar no baseline.
 - **Complementar (skills):** `NVIDIA/SkillEvaluator` Tier 1 (`validate <skill> --tiers 1` +
   `quality-check`/`harness-check`) nas skills de `second-brain-kit/skills/`; não substitui os

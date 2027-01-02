@@ -185,7 +185,10 @@ class Config:
     claude_memory_project: str = "secondbrain"
     claude_vault: str = "~/vault/secondbrain"  # "" = no file access
     # Skills de ~/.claude/skills que o agente de voz carrega (o install.sh monta o plugin a partir desta lista).
-    claude_skills: list[str] = field(default_factory=lambda: ["study-brain", "project-brain", "idea-brain", "article-brain", "form-brain"])
+    claude_skills: list[str] = field(default_factory=lambda: [
+        "study-brain", "project-brain", "idea-brain", "article-brain", "form-brain",
+        "cli-for-agents", "verify-with-evidence", "rigorous-review", "agent-compatibility", "state-machine",
+    ])
     claude_voice_en: str = "af_heart"      # voz do trecho entre « » (aula de inglês)
     claude_speed_en: float = 0.9
     claude_no_speech_aula: float = 25.0    # em aula o aluno tem mais tempo para pensar

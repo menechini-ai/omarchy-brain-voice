@@ -165,6 +165,9 @@ antes de usar.
 Copie `share/config.example.toml` para `~/.config/omarchy-brain-voice/config.toml` e ajuste. Tudo do
 motor fica na seção `[claude]`: `memory` (liga/desliga o ai-memory), `memory_project`, `vault`
 (caminho do segundo cérebro), `skills` (lista de skills que o agente carrega), `tts` e vozes.
+`memory_workspace` e `memory_project` precisam bater com o nome exato (diferencia maiúsculas) mostrado por
+`ai-memory list-projects`; se o projeto não existir, o agente não consegue consultar a memória.
+
 Resumo dos campos principais:
 
 - `engine = "claude"`
@@ -179,11 +182,13 @@ Depois de mudar o arquivo à mão: `systemctl --user restart omarchy-brain-voice
 
 ## 6. Skills e regras pessoais
 
-O agente de voz carrega só as skills listadas em `[claude].skills` (padrão: cinco), por um plugin de links
+O agente de voz carrega só as skills listadas em `[claude].skills` (padrão: dez), por um plugin de links
 (`~/.local/share/omarchy-brain-voice/skills-plugin`, criado pelo `install.sh`):
-`study-brain`, `project-brain`, `idea-brain`, `article-brain`, `form-brain` (o plugin se chama `brain-skills`, então o agente
-as chama como `brain-skills:study-brain`). A `form-brain` preenche formulários no navegador (por exemplo,
-candidatura de vaga) usando o currículo e o perfil privados em `projects/career/` do cofre, e só envia depois
+`study-brain`, `project-brain`, `idea-brain`, `article-brain`, `form-brain`, mais as de desenvolvimento
+`cli-for-agents`, `verify-with-evidence`, `rigorous-review`, `agent-compatibility` e `state-machine`
+(o plugin se chama `brain-skills`, então o agente as chama como `brain-skills:study-brain`).
+A `form-brain` preenche formulários no navegador (por exemplo, candidatura de vaga) usando o
+currículo e o perfil privados em `projects/career/` do cofre, e só envia depois
 de revisão e confirmação explícita.
 Elas e o `~/.claude/CLAUDE.md` precisam existir no notebook novo ANTES do `./install.sh`;
 sem elas o instalador avisa e a voz fica sem a skill. Regra de pesquisa atual: só a
