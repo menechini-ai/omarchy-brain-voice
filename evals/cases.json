@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "eval_sets": [
     {
       "id": "CAP-ROUTE-001",
@@ -465,6 +465,14 @@
       "set": "CAP-KIT-001",
       "kind": "static",
       "check": "kit_skill_recovery",
+      "method": "Deterministic check"
+    },
+    {
+      "id": "S28",
+      "title": "skills de desenvolvimento: frontmatter válido, no kit, no README e na lista padrão da voz",
+      "set": "CAP-KIT-001",
+      "kind": "static",
+      "check": "dev_skills",
       "method": "Deterministic check"
     },
     {
