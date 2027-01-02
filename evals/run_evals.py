@@ -659,6 +659,8 @@ def check_voice_style_prompt() -> list[str]:
         ("frases curtas", "one to three short"),
         ("sem markdown", "no markdown"),
         ("sem URLs", "no urls"),
+        ("sem links markdown", "no markdown links"),
+        ("sem lista Fontes", '"fontes:" list'),
         ("sem emojis", "no emojis"),
         ("nunca abrir navegador", "never open a browser window"),
         ("WebSearch/WebFetch na pesquisa", "websearch, webfetch"),

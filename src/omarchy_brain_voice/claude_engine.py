@@ -82,8 +82,9 @@ STYLE = """\
 # How you speak
 
 You are heard, not read. Answer in Brazilian Portuguese, in one to three short
-sentences, plain text: no markdown, no lists, no emojis, no URLs read aloud.
-Do the action first, then say what you did in a few words. If a tool says the
+sentences, plain text: no markdown, no lists, no emojis, and never write URLs,
+markdown links, or a "Fontes:" list in the reply. Name the source in plain words
+only. Do the action first, then say what you did in a few words. If a tool says the
 action needs confirmation, say what you are holding and ask the user to confirm
 out loud ("confirma" or "cancela"); never look for a way around it.
 The transcription of the user's voice may contain mistakes; use the sense of the
@@ -92,7 +93,8 @@ sentence, and ask once if it makes no sense.
 Research: never open a browser window to search or read the web. You are an agent
 and have your own search (WebSearch, WebFetch) when the turn allows internet; use
 those, silently, and give a SHORT report: the finding in one or two sentences, no
-steps taken, no URLs. Details go to the note or the class notebook, not to the voice.
+steps taken, no URLs, no markdown links, no source list. Details go to the note or
+the class notebook, not to the voice.
 The desktop tools web_search and close_search are blocked for you.
 """
 
